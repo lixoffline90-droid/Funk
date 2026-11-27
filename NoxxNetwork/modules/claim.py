@@ -1,19 +1,10 @@
 """
 Claim Command — /claim (character reward, main group only)
 Daily Command — /daily (500 Edollers, DM only)
-
-/claim:
-  • Only works in MAIN_CHAT_ID
-  • Gives a random character (image + details)
-  • Only 3 rarities: ⚪ Normal, 🟣 Rare, 🟡 Legendary
-
-/daily:
-  • Only works in private DM
-  • Gives 500 Edollers
-  • Resets at midnight IST
 """
 from datetime import datetime, timezone, timedelta
 import random
+import time
 
 from telegram import (
     Update,
@@ -38,36 +29,38 @@ from NoxxNetwork.modules.coin import (
     CURRENCY_SYMBOL,
     _fmt,
 )
-from NoxxNetwork.rarity import rarity_id_from_value
+from NoxxNetwork.rarity import rarity_id_from_value, rarity_symbol
 
 
 # ─────────────────────────────────────────────────────────────
 # Config
 # ─────────────────────────────────────────────────────────────
-CLAIM_AMOUNT = 500                      # Edollers from /daily
+CLAIM_AMOUNT = 500
 coins_collection = db['user_coins']
-claim_cooldown_col = db['claim_cooldowns']   # optional per-user cooldown for /claim
+claim_cooldown_col = db['claim_cooldowns']
 
-# Allowed rarity IDs for /claim
-#   1  = ⚪ Common      → shown as "Normal"
+# Allowed rarity IDs → (emoji, label)
+#   1  = ⚪ Common    → "Normal"
 #   15 = 🟣 Rare
 #   13 = 🟡 Legendary
-ALLOWED_RARITY_IDS = {1: "Common", 15: "Rare", 13: "Legendary", 14: "Medium"}
+#   14 = 🟢 Medium    ← aapne add kiya hai, hataana ho to comment karo
+ALLOWED_RARITIES = {
+    1:  ("⚪", "Normal"),
+    15: ("🟣", "Rare"),
+    13: ("🟡", "Legendary"),
+    14: ("🟢", "Medium"),
+}
 
-# Optional claim cooldown for /claim (set to 0 to disable)
 CLAIM_COOLDOWN_SECONDS = 0
-
-# IST timezone (UTC + 5:30)
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
 # ─────────────────────────────────────────────────────────────
-# /claim — character reward (main group only)
+# /claim
 # ─────────────────────────────────────────────────────────────
 async def claim(update: Update, context: CallbackContext) -> None:
     chat_id = update.effective_chat.id
 
-    # 🚫 Only allow in MAIN_CHAT_ID
     if chat_id != MAIN_CHAT_ID:
         await update.message.reply_text(
             "⚠️ Please use /claim only in the Main chat!"
@@ -79,7 +72,6 @@ async def claim(update: Update, context: CallbackContext) -> None:
 
     # Optional cooldown
     if CLAIM_COOLDOWN_SECONDS > 0:
-        import time
         now_ts = int(time.time())
         doc = await claim_cooldown_col.find_one({'user_id': user_id}) or {}
         last = int(doc.get('last_claim_ts', 0))
@@ -91,14 +83,15 @@ async def claim(update: Update, context: CallbackContext) -> None:
             )
             return
 
-    # ── Pick a random character from the 3 allowed rarities ──
+    # ── Filter eligible characters ──
     all_chars = await collection.find({}).to_list(length=None)
 
     eligible = []
     for c in all_chars:
         rid = rarity_id_from_value(c.get('rarity'))
-        if rid in ALLOWED_RARITY_IDS:
-            eligible.append((c, ALLOWED_RARITY_IDS[rid]))
+        if rid in ALLOWED_RARITIES:
+            emoji, label = ALLOWED_RARITIES[rid]
+            eligible.append((c, emoji, label))
 
     if not eligible:
         await update.message.reply_text(
@@ -107,9 +100,9 @@ async def claim(update: Update, context: CallbackContext) -> None:
         )
         return
 
-    character, rarity_label = random.choice(eligible)
+    character, rarity_emoji, rarity_label = random.choice(eligible)
 
-    # ── Add to user's harem ──
+    # ── Add to harem ──
     user_doc = await user_collection.find_one({'id': user_id})
     if user_doc:
         await user_collection.update_one(
@@ -131,16 +124,15 @@ async def claim(update: Update, context: CallbackContext) -> None:
             'characters': [character],
         })
 
-    # ── Save cooldown ──
+    # ── Cooldown save ──
     if CLAIM_COOLDOWN_SECONDS > 0:
-        import time
         await claim_cooldown_col.update_one(
             {'user_id': user_id},
             {'$set': {'last_claim_ts': int(time.time())}},
             upsert=True,
         )
 
-    # ── Build caption ──
+    # ── Caption ──
     char_name = str(character.get('name', 'Unknown'))
     anime_name = str(character.get('anime', 'Unknown'))
     emoji = str(character.get('emoji') or '').strip()
@@ -175,15 +167,17 @@ async def claim(update: Update, context: CallbackContext) -> None:
 
 
 # ─────────────────────────────────────────────────────────────
-# /daily — 500 Edollers (DM only)
+# /daily
 # ─────────────────────────────────────────────────────────────
 async def daily(update: Update, context: CallbackContext) -> None:
     chat = update.effective_chat
 
-    # 🚫 Only allow in DM
     if chat.type != "private":
-        bot_username = BOT_USERNAME or context.bot.username or ""
-        dm_url = f"https://t.me/Waifu_CatcherRoBot?text=%2Fdaily" if bot_username else "https://t.me/"
+        bot_username = context.bot.username or BOT_USERNAME or ""
+        dm_url = (
+            f"https://t.me/{bot_username}?text=%2Fdaily"
+            if bot_username else "https://t.me/"
+        )
 
         await update.message.reply_text(
             "🎁 You can claim your daily reward in DM only.",
