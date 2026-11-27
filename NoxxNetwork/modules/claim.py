@@ -1,6 +1,8 @@
 """
 Claim Command — /claim (character reward, main group only)
 Daily Command — /daily (500 Edollers, DM only)
+
+Reset: midnight IST (00:00)
 """
 from datetime import datetime, timezone, timedelta
 import random
@@ -37,26 +39,41 @@ from NoxxNetwork.rarity import rarity_id_from_value, rarity_symbol
 # ─────────────────────────────────────────────────────────────
 CLAIM_AMOUNT = 500
 coins_collection = db['user_coins']
-claim_cooldown_col = db['claim_cooldowns']
 
 # Allowed rarity IDs → (emoji, label)
-#   1  = ⚪ Common    → "Normal"
-#   15 = 🟣 Rare
-#   13 = 🟡 Legendary
-#   14 = 🟢 Medium    ← aapne add kiya hai, hataana ho to comment karo
 ALLOWED_RARITIES = {
     1:  ("⚪", "Normal"),
     15: ("🟣", "Rare"),
     13: ("🟡", "Legendary"),
-    14: ("🟢", "Medium"),
+    14: ("🟢", "Medium"),   # hataana ho to ye line delete karo
 }
 
-CLAIM_COOLDOWN_SECONDS = 0
+# IST timezone (UTC + 5:30)
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
 # ─────────────────────────────────────────────────────────────
-# /claim
+# Helpers
+# ─────────────────────────────────────────────────────────────
+def _today_ist() -> str:
+    """Returns today's date in IST (YYYY-MM-DD)."""
+    return datetime.now(IST).strftime("%Y-%m-%d")
+
+
+def _time_until_midnight_ist() -> str:
+    """Returns 'Xh Ym' until next midnight IST."""
+    now_ist = datetime.now(IST)
+    tomorrow = (now_ist + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    delta = tomorrow - now_ist
+    hours = delta.seconds // 3600
+    minutes = (delta.seconds % 3600) // 60
+    return f"{hours}h {minutes}m"
+
+
+# ─────────────────────────────────────────────────────────────
+# /claim — character reward (main group only, once per day)
 # ─────────────────────────────────────────────────────────────
 async def claim(update: Update, context: CallbackContext) -> None:
     chat_id = update.effective_chat.id
@@ -69,21 +86,21 @@ async def claim(update: Update, context: CallbackContext) -> None:
 
     user = update.effective_user
     user_id = user.id
+    today = _today_ist()
 
-    # Optional cooldown
-    if CLAIM_COOLDOWN_SECONDS > 0:
-        now_ts = int(time.time())
-        doc = await claim_cooldown_col.find_one({'user_id': user_id}) or {}
-        last = int(doc.get('last_claim_ts', 0))
-        remaining = CLAIM_COOLDOWN_SECONDS - (now_ts - last)
-        if remaining > 0:
-            await update.message.reply_text(
-                f"⏳ Pʟᴇᴀsᴇ ᴡᴀɪᴛ <b>{remaining}s</b> ʙᴇғᴏʀᴇ ᴄʟᴀɪᴍɪɴɢ ᴀɢᴀɪɴ.",
-                parse_mode='HTML',
-            )
-            return
+    # ── Daily reset check ──
+    doc = await coins_collection.find_one({'user_id': user_id}) or {}
+    last_claim = doc.get('last_claim_date')
 
-    # ── Filter eligible characters ──
+    if last_claim == today:
+        await update.message.reply_text(
+            f"⏳ <b>You have already claimed your character today!</b>\n"
+            f"Come back in <b>{_time_until_midnight_ist()}</b>.",
+            parse_mode='HTML',
+        )
+        return
+
+    # ── Pick eligible character ──
     all_chars = await collection.find({}).to_list(length=None)
 
     eligible = []
@@ -124,13 +141,12 @@ async def claim(update: Update, context: CallbackContext) -> None:
             'characters': [character],
         })
 
-    # ── Cooldown save ──
-    if CLAIM_COOLDOWN_SECONDS > 0:
-        await claim_cooldown_col.update_one(
-            {'user_id': user_id},
-            {'$set': {'last_claim_ts': int(time.time())}},
-            upsert=True,
-        )
+    # ── Save claim date (blocks re-claim till midnight) ──
+    await coins_collection.update_one(
+        {'user_id': user_id},
+        {'$set': {'last_claim_date': today}},
+        upsert=True,
+    )
 
     # ── Caption ──
     char_name = str(character.get('name', 'Unknown'))
@@ -167,7 +183,7 @@ async def claim(update: Update, context: CallbackContext) -> None:
 
 
 # ─────────────────────────────────────────────────────────────
-# /daily
+# /daily — 500 Edollers (DM only, once per day)
 # ─────────────────────────────────────────────────────────────
 async def daily(update: Update, context: CallbackContext) -> None:
     chat = update.effective_chat
@@ -178,7 +194,6 @@ async def daily(update: Update, context: CallbackContext) -> None:
             f"https://t.me/{bot_username}?text=%2Fdaily"
             if bot_username else "https://t.me/"
         )
-
         await update.message.reply_text(
             "🎁 You can claim your daily reward in DM only.",
             reply_markup=InlineKeyboardMarkup([[
@@ -189,24 +204,15 @@ async def daily(update: Update, context: CallbackContext) -> None:
 
     user = update.effective_user
     user_id = user.id
-
-    now_ist = datetime.now(IST)
-    today_date = now_ist.strftime("%Y-%m-%d")
+    today = _today_ist()
 
     doc = await coins_collection.find_one({'user_id': user_id}) or {}
-    last_claim_date = doc.get('last_daily_claim_date')
+    last_daily = doc.get('last_daily_claim_date')
 
-    if last_claim_date == today_date:
-        tomorrow = (now_ist + timedelta(days=1)).replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        time_left = tomorrow - now_ist
-        hours = time_left.seconds // 3600
-        minutes = (time_left.seconds % 3600) // 60
-
+    if last_daily == today:
         await update.message.reply_text(
             f"⏳ <b>You have already claimed your daily reward!</b>\n"
-            f"Come back in <b>{hours}h {minutes}m</b>.",
+            f"Come back in <b>{_time_until_midnight_ist()}</b>.",
             parse_mode='HTML',
         )
         return
@@ -216,7 +222,7 @@ async def daily(update: Update, context: CallbackContext) -> None:
 
     await coins_collection.update_one(
         {'user_id': user_id},
-        {'$set': {'last_daily_claim_date': today_date}},
+        {'$set': {'last_daily_claim_date': today}},
         upsert=True,
     )
 
