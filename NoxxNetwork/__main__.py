@@ -258,7 +258,7 @@ async def send_image(update: Update, context: CallbackContext) -> None:
 async def send_expiry_notice(update: Update, context: CallbackContext, character: dict) -> None:
     keyboard = [[InlineKeyboardButton("Iɴғᴏ", callback_data=f"charinfo:{character.get('id')}")]]
     name = escape(str(character.get('name', 'Unknown')))
-    text = f"❄️ <b>Character has Disappeared:</b>\n{name}\n\n<b>Gᴇᴛ Iɴғᴏ:</b>"
+    text = f"❄️ <b>Character has Disappeared:</b>\n{name}\n<b>Gᴇᴛ Iɴғᴏ:</b>"
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=text,
@@ -273,6 +273,10 @@ async def send_expiry_notice(update: Update, context: CallbackContext, character
 async def guess(update: Update, context: CallbackContext) -> None:
     chat_id = update.effective_chat.id
     user_id = update.effective_user.id
+
+    # ── Spam-ignored users guess nahi kar sakte ──
+    if user_id in warned_users and time.time() - warned_users[user_id] < 600:
+        return
 
     if chat_id not in last_characters:
         return
@@ -406,15 +410,24 @@ async def fav(update: Update, context: CallbackContext) -> None:
 async def character_info_callback(update: Update, context: CallbackContext) -> None:
     query = update.callback_query
     await query.answer()
+
     character_id = query.data.split(":", 1)[1]
     character = await collection.find_one({'id': character_id})
     if not character:
         await query.answer("Character not found.", show_alert=True)
         return
+
+    # Disappear wala message delete (bot ka apna msg hai)
+    try:
+        await query.message.delete()
+    except Exception as e:
+        LOGGER.warning(f"[charinfo] delete failed: {e}")
+
     emoji = str(character.get('emoji') or '').strip()
     name = escape(str(character.get('name', 'Unknown')))
     if emoji:
         name = f"{name} ({escape(emoji)})"
+
     caption = (
         "[ Character Details ]\n"
         f"• Name: {name}\n"
@@ -423,6 +436,7 @@ async def character_info_callback(update: Update, context: CallbackContext) -> N
         f"• ID: {escape(str(character.get('id', character_id)))}\n\n"
         f"Requested By: <a href=\"tg://user?id={query.from_user.id}\">{escape(query.from_user.first_name or 'User')}</a>"
     )
+
     await context.bot.send_photo(
         chat_id=query.message.chat.id,
         photo=character.get('img_url'),
@@ -460,7 +474,7 @@ async def character_info_command(update: Update, context: CallbackContext) -> No
 def register_handlers() -> None:
     application.add_handler(CommandHandler(["guess", "protecc", "collect", "grab", "hunt"], guess, block=False))
     application.add_handler(CommandHandler("fav", fav, block=False))
-    application.add_handler(CommandHandler(["w", "info"], character_info_command, block=False))
+    application.add_handler(CommandHandler(["w", "wchar", "info"], character_info_command, block=False))
     application.add_handler(CallbackQueryHandler(character_info_callback, pattern=r"^charinfo:", block=False))
     application.add_handler(MessageHandler(filters.ALL, message_counter, block=False), group=1)
 
