@@ -73,8 +73,19 @@ async def message_counter(update: Update, context: CallbackContext) -> None:
     if not chat or chat.type not in {"group", "supergroup"}:
         return
 
+    msg = update.effective_message
+    if not msg:
+        return
+
+    # ── Sirf user ka text count hoga (commands included) ──
+    sender = update.effective_user
+    if not sender or sender.is_bot:
+        return
+    if not msg.text:
+        return
+
     chat_id = str(chat.id)
-    user_id = update.effective_user.id if update.effective_user else 0
+    user_id = sender.id
 
     if chat_id not in locks:
         locks[chat_id] = asyncio.Lock()
@@ -114,11 +125,10 @@ async def message_counter(update: Update, context: CallbackContext) -> None:
                 if user_id in warned_users and time.time() - warned_users[user_id] < 600:
                     return
                 warned_users[user_id] = time.time()
-                if update.message:
-                    await update.message.reply_text(
-                        f"⚠️ Don't Spam {update.effective_user.first_name}...\n"
-                        "Your Messages Will be ignored for 10 Minutes..."
-                    )
+                await msg.reply_text(
+                    f"⚠️ Don't Spam {sender.first_name}...\n"
+                    "Your Messages Will be ignored for 10 Minutes..."
+                )
                 return
         else:
             last_user[chat_id] = {'user_id': user_id, 'count': 1}
