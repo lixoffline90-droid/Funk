@@ -1,1 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Waifu Hub</title>
+<meta name="claude:search" content="A minimal Telegram Mini App for an anime character collecting bot. Browse a shop of characters, buy them with in-bot currency, see a leaderboard and a profile. Calm sage-green interface with pastel tiles and rounded cards; bot admins can add characters to the shop.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e9efea;--surface:#f4f7f2;--ink:#1f3b34;--mute:#69827b;--line:#d3ded7;
+  --deep:#243f38;--on-deep:#eef4ef;--danger:#b5483e;
+  --sky:#b9cdd1;--lime:#cfe07b;--lilac:#c9b5cd;--peach:#e8ae89;--mint:#b6d4c5;--tile-ink:#1f3b34;
+  --r:22px;--ease:cubic-bezier(.2,.8,.2,1);
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#101b18;--surface:#182723;--ink:#e6efe9;--mute:#8fa8a0;--line:#2a3d37;--deep:#d7e3da;--on-deep:#14231e;--danger:#ef8b80;
+  --sky:#8fa7ad;--lime:#b3c46a;--lilac:#a891ad;--peach:#cf9370;--mint:#8fb5a2}}
+:root[data-theme="dark"]{
+  --bg:#101b18;--surface:#182723;--ink:#e6efe9;--mute:#8fa8a0;--line:#2a3d37;--deep:#d7e3da;--on-deep:#14231e;--danger:#ef8b80;
+  --sky:#8fa7ad;--lime:#b3c46a;--lilac:#a891ad;--peach:#cf9370;--mint:#8fb5a2}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;transition:transform .15s var(--ease),background .2s,opacity .2s}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding:0 20px 48px}
 
+/* header + tabs */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:10;background:var(--bg);padding:14px 0 10px}
+.bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.brand{font-family:"Cormorant SC",Georgia,serif;font-weight:600;font-size:26px;letter-spacing:.01em}
+.av{width:44px;height:44px;border-radius:50%;background:var(--deep);color:var(--on-deep);display:grid;place-items:center;font-weight:600;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;padding:11px 20px;border-radius:99px;color:var(--mute);font-weight:500}
+.tab[aria-selected="true"]{background:var(--deep);color:var(--on-deep)}
+
+/* views */
+.view{display:none;padding-top:18px}
+.view.on{display:block;animation:in .32s var(--ease) both}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+h1{font-size:34px;line-height:1.08;letter-spacing:-.03em;font-weight:700;margin:6px 0 8px}
+.lede{color:var(--mute);margin:0 0 22px}
+h2{font-size:15px;font-weight:600;margin:28px 0 12px;display:flex;justify-content:space-between;align-items:baseline}
+h2 button{color:var(--mute);font-weight:500;font-size:14px}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.hero{background:var(--deep);color:var(--on-deep);border:0;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.hero small{display:block;opacity:.7;font-size:13px}
+.hero b{display:block;font-size:38px;letter-spacing:-.03em;line-height:1.1;margin-top:4px}
+.hero .r{text-align:right}
+.hero .r b{font-size:22px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.tile{border-radius:var(--r);padding:18px;color:var(--tile-ink);min-height:112px;display:flex;flex-direction:column;justify-content:space-between}
+.tile small{font-size:13px;opacity:.75}
+.tile b{font-size:30px;letter-spacing:-.03em;line-height:1}
+.t-sky{background:var(--sky)}.t-lime{background:var(--lime)}.t-lilac{background:var(--lilac)}.t-peach{background:var(--peach)}.t-mint{background:var(--mint)}
+
+/* scroller */
+.rail{display:flex;gap:12px;overflow-x:auto;margin:0 -20px;padding:0 20px 4px;scrollbar-width:none;scroll-snap-type:x proximity}
+.rail::-webkit-scrollbar{display:none}
+.rail .it{flex:none;width:132px;scroll-snap-align:start;text-align:left;color:inherit}
+
+/* shop */
+.tools{display:flex;gap:10px;margin-bottom:16px}
+.search{flex:1;min-width:0;padding:13px 18px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.search::placeholder{color:var(--mute)}
+.pill{padding:12px 18px;border-radius:99px;background:var(--deep);color:var(--on-deep);font-weight:600;white-space:nowrap}
+.pill.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.it .art,.art{position:relative;aspect-ratio:4/5;border-radius:var(--r);overflow:hidden;display:grid;place-items:center;font-size:42px;font-weight:700;color:var(--tile-ink)}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
+.art img.ld{opacity:1}
+.chip{position:absolute;left:10px;top:10px;background:rgba(244,247,242,.9);color:#1f3b34;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600}
+.meta{padding:10px 2px 0}
+.meta b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta span{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.buy{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.price{font-weight:700}
+.go{padding:8px 16px;border-radius:99px;background:var(--deep);color:var(--on-deep);font-weight:600;font-size:14px}
+.go[disabled]{background:var(--line);color:var(--mute);cursor:default}
+.rm{color:var(--danger);font-size:13px;margin-top:6px}
+.more{width:100%;margin-top:18px}
+
+/* leaderboard */
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:4px;margin-bottom:16px}
+.seg button{padding:9px 18px;border-radius:99px;color:var(--mute);font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--deep);color:var(--on-deep)}
+.row{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);margin-bottom:8px}
+.row.me{background:var(--lime);border-color:transparent;color:var(--tile-ink)}
+.row .n{width:26px;color:var(--mute);font-weight:600}
+.row.me .n{color:var(--tile-ink)}
+.row .who{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .v{font-weight:700}
+
+/* profile */
+.me-card{display:flex;align-items:center;gap:16px}
+.me-card .av{width:64px;height:64px;font-size:24px}
+.me-card b{display:block;font-size:20px}
+.role{display:inline-block;margin-top:4px;padding:3px 12px;border-radius:99px;background:var(--mint);color:var(--tile-ink);font-size:12px;font-weight:600}
+.list{margin-top:12px;padding:6px 20px}
+.list div{display:flex;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--line)}
+.list div:last-child{border:0}
+.list span{color:var(--mute)}
+
+/* skeleton / empty */
+.sk{border-radius:var(--r);background:linear-gradient(90deg,var(--surface),var(--line),var(--surface));background-size:200% 100%;animation:sh 1.3s infinite linear;aspect-ratio:4/5}
+@keyframes sh{to{background-position:-200% 0}}
+.empty{text-align:center;color:var(--mute);padding:48px 0}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(16,27,24,.45);opacity:0;pointer-events:none;transition:opacity .25s;z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bg);border-radius:28px 28px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom,0px));max-height:86%;overflow:auto;transform:translateY(105%);transition:transform .35s var(--ease);max-width:640px;margin:0 auto}
+.sheet.on{transform:none}
+.grab{width:40px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 18px}
+.sheet h3{margin:0 0 4px;font-size:20px;letter-spacing:-.02em}
+.sheet p{margin:0 0 18px;color:var(--mute)}
+.sheet .pill{width:100%;padding:15px;margin-top:10px}
+.sel{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.sel .art{width:64px;flex:none;font-size:22px;border-radius:16px}
+.thumb{width:48px;flex:none;aspect-ratio:1;border-radius:14px;overflow:hidden;position:relative;display:grid;place-items:center;font-weight:700;color:var(--tile-ink)}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.res{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--line)}
+.res .t{flex:1;min-width:0}
+.res b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res span{color:var(--mute);font-size:13px}
+.res em{font-style:normal;font-size:12px;color:var(--mute)}
+
+#toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--deep);color:var(--on-deep);padding:12px 20px;border-radius:99px;font-weight:500;font-size:14px;opacity:0;pointer-events:none;transition:all .3s var(--ease);z-index:60;max-width:90%;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="bar"><div class="brand">Waifu Hub</div><div class="av" id="av"></div></div>
+    <div class="tabs" role="tablist" id="tabs">
+      <button class="tab" role="tab" data-tab="home" aria-selected="true">Home</button>
+      <button class="tab" role="tab" data-tab="shop" aria-selected="false">Shop</button>
+      <button class="tab" role="tab" data-tab="top" aria-selected="false">Leaderboard</button>
+      <button class="tab" role="tab" data-tab="me" aria-selected="false">Profile</button>
+    </div>
+  </header>
+
+  <section id="home" class="view on"></section>
+  <section id="shop" class="view"></section>
+  <section id="top" class="view"></section>
+  <section id="me" class="view"></section>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status"></div>
+
+<script>
+var tg=window.Telegram&&window.Telegram.WebApp||null;
+var INIT=(tg&&tg.initData)||"";
+var DEMO=!INIT;
+var S={me:{name:"",balance:0,waifus:0,rank:0,admin:false},items:[],page:1,pages:1,q:"",lb:"coins",shopLoaded:false,cat:[],pick:null};
+var TILES=["sky","lime","lilac","peach","mint"];
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmt(n){return Number(n||0).toLocaleString("en-US")}
+function money(n){return "$"+fmt(n)}
+function initial(s){return (String(s||"?").trim()[0]||"?").toUpperCase()}
+function rar(r){return String(r||"").replace(/^[^\w]+/,"").trim()}
+
+if(tg){try{tg.ready();tg.expand();document.documentElement.setAttribute("data-theme",tg.colorScheme==="dark"?"dark":"light")}catch(e){}}
+
+/* ---------- API ---------- */
+function api(path,body){
+  if(DEMO)return demo(path,body);
+  return fetch(path,{method:body?"POST":"GET",headers:{"X-Init-Data":INIT,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined})
+    .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.error||("Error "+r.status));return j})});
+}
+var DM={bal:1500,owned:{},items:[
+ {id:"1",name:"Sakura Mochi",anime:"Spring Tales",rarity:"⚪ Common",img:"",price:300},
+ {id:"2",name:"Yuki Frost",anime:"Winter Bloom",rarity:"💮 Rare",img:"",price:650},
+ {id:"3",name:"Rin Ember",anime:"Ashfall",rarity:"🔮 Epic",img:"",price:1200},
+ {id:"4",name:"Mio Tide",anime:"Blue Harbor",rarity:"💮 Rare",img:"",price:700},
+ {id:"5",name:"Luna Veil",anime:"Night Letters",rarity:"👑 Legendary",img:"",price:4000},
+ {id:"6",name:"Aoi Sky",anime:"Cloud Atlas Club",rarity:"⚪ Common",img:"",price:250}],
+ cat:[{id:"7",name:"Hana Bloom",anime:"Spring Tales",rarity:"💮 Rare"},{id:"8",name:"Kira Star",anime:"Stargazers",rarity:"👑 Legendary"}]};
+function demo(p,b){
+  return new Promise(function(res,rej){setTimeout(function(){
+    var u=p.split("?")[0],m=p.match(/[?&]q=([^&]*)/),q=m?decodeURIComponent(m[1]).toLowerCase():"";
+    function find(id){return DM.items.filter(function(x){return x.id===id})[0]}
+    if(u==="/api/me")res({name:"Demo",balance:DM.bal,waifus:Object.keys(DM.owned).length,rank:12,admin:true});
+    else if(u==="/api/shop"){var l=DM.items.filter(function(x){return !q||(x.name+x.anime).toLowerCase().indexOf(q)>-1}).map(function(x){return Object.assign({},x,{owned:!!DM.owned[x.id]})});res({items:l,page:1,pages:1,total:l.length})}
+    else if(u==="/api/shop/buy"){var it=find(b.id);if(DM.owned[b.id])rej(new Error("You already own this waifu."));else if(DM.bal<it.price)rej(new Error("Not enough Edollers."));else{DM.bal-=it.price;DM.owned[b.id]=1;res({balance:DM.bal})}}
+    else if(u==="/api/admin/catalog"){var c=DM.cat.concat(DM.items).filter(function(x){return (x.name+x.anime).toLowerCase().indexOf(q)>-1}).map(function(x){var f=find(x.id);return Object.assign({},x,{in_shop:!!f,price:f?f.price:null})});res({items:c})}
+    else if(u==="/api/shop/add"){var ex=find(b.id);if(ex)ex.price=b.price;else{var s=DM.cat.filter(function(x){return x.id===b.id})[0];DM.items.unshift(Object.assign({},s,{img:"",price:b.price}))}res({ok:true})}
+    else if(u==="/api/shop/remove"){DM.items=DM.items.filter(function(x){return x.id!==b.id});res({ok:true})}
+    else if(u==="/api/leaderboard"){res({top:[{name:"Akira",score:4820},{name:"Mika",score:3975},{name:"Ren",score:3310},{name:"Demo",score:DM.bal,me:true},{name:"Sora",score:740}]})}
+  },220)});
+}
+
+/* ---------- helpers ---------- */
+var tt;
+function toast(m){var t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(function(){t.classList.remove("on")},2600)}
+function fail(e){toast(e&&e.message?e.message:"Something went wrong.")}
+function art(it,i){
+  var img=/^https:\/\//.test(it.img||"")?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(it.img)+'" alt="" onload="this.classList.add(\'ld\')" onerror="this.remove()">':"";
+  return '<div class="art t-'+TILES[i%TILES.length]+'">'+esc(initial(it.name))+img+(it.rarity?'<span class="chip">'+esc(rar(it.rarity))+'</span>':"")+'</div>';
+}
+function thumb(it,i){
+  var img=/^https:\/\//.test(it.img||"")?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(it.img)+'" alt="" onerror="this.remove()">':"";
+  return '<div class="thumb t-'+TILES[i%TILES.length]+'">'+esc(initial(it.name))+img+'</div>';
+}
+function openSheet(html){$("sheet").innerHTML='<div class="grab"></div>'+html;$("sheet").classList.add("on");$("scrim").classList.add("on")}
+function closeSheet(){$("sheet").classList.remove("on");$("scrim").classList.remove("on")}
+
+/* ---------- avatar / profile ---------- */
+function renderAvatar(){
+  var u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user,a=$("av");
+  var p=u&&u.photo_url;
+  a.innerHTML=/^https:\/\//.test(p||"")?'<img referrerpolicy="no-referrer" src="'+esc(p)+'" alt="" onerror="this.remove()">':esc(initial(S.me.name));
+}
+function renderMe(){
+  var m=S.me;
+  $("me").innerHTML='<div class="card me-card"><div class="av">'+esc(initial(m.name))+'</div><div><b>'+esc(m.name)+'</b><span class="role">'+(m.admin?"Admin":"Collector")+'</span></div></div>'+
+  '<div class="card list"><div><span>Balance</span><b>'+money(m.balance)+'</b></div><div><span>Waifus owned</span><b>'+fmt(m.waifus)+'</b></div><div><span>Edollers rank</span><b>#'+fmt(m.rank)+'</b></div></div>';
+}
+
+/* ---------- home ---------- */
+function renderHome(){
+  var m=S.me,rail=S.items.slice(0,6).map(function(it,i){
+    return '<button class="it" data-tab="shop">'+art(it,i)+'<div class="meta"><b>'+esc(it.name)+'</b><span>'+money(it.price)+'</span></div></button>';
+  }).join("");
+  $("home").innerHTML='<h1>Build your collection.</h1><p class="lede">Earn Edollers in chats, then spend them in the shop.</p>'+
+  '<div class="card hero"><div><small>Balance</small><b>'+money(m.balance)+'</b></div><div class="r"><small>Waifus</small><b>'+fmt(m.waifus)+'</b></div></div>'+
+  '<div class="tiles"><div class="tile t-sky"><small>Edollers rank</small><b>#'+fmt(m.rank)+'</b></div><div class="tile t-lilac"><small>In the shop</small><b>'+fmt(S.items.length)+'</b></div></div>'+
+  (rail?'<h2>New in the shop<button data-tab="shop">See all</button></h2><div class="rail">'+rail+'</div>':"");
+}
+
+/* ---------- shop ---------- */
+function shopShell(){
+  $("shop").innerHTML='<div class="tools"><input class="search" id="q" type="search" placeholder="Search characters" value="'+esc(S.q)+'" autocomplete="off">'+
+  (S.me.admin?'<button class="pill" data-act="add">Add</button>':"")+'</div><div id="grid" class="grid"></div><div id="more"></div>';
+}
+function skel(){return '<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>'}
+function itemCard(it,i){
+  return '<div class="it">'+art(it,i)+'<div class="meta"><b>'+esc(it.name)+'</b><span>'+esc(it.anime)+'</span></div>'+
+  '<div class="buy"><span class="price">'+money(it.price)+'</span>'+
+  (it.owned?'<button class="go" disabled>Owned</button>':'<button class="go" data-buy="'+esc(it.id)+'">Buy</button>')+'</div>'+
+  (S.me.admin?'<button class="rm" data-rm="'+esc(it.id)+'">Remove</button>':"")+'</div>';
+}
+function drawShop(){
+  var g=$("grid");if(!g)return;
+  g.innerHTML=S.items.length?S.items.map(itemCard).join(""):'<div class="empty" style="grid-column:1/-1">'+(S.q?"No results.":"The shop is empty for now.")+'</div>';
+  $("more").innerHTML=S.page<S.pages?'<button class="pill ghost more" data-act="more">Load more</button>':"";
+}
+function loadShop(append){
+  if(!append){S.page=1;var g=$("grid");if(g&&!S.items.length)g.innerHTML=skel()}
+  return api("/api/shop?page="+S.page+"&q="+encodeURIComponent(S.q)).then(function(r){
+    S.items=append?S.items.concat(r.items):r.items;S.pages=r.pages;S.shopLoaded=true;drawShop();renderHome();
+  }).catch(fail);
+}
+
+/* ---------- buy / admin sheets ---------- */
+function findItem(id){return S.items.filter(function(x){return x.id===id})[0]}
+function confirmBuy(id){
+  var it=findItem(id);if(!it)return;
+  var i=S.items.indexOf(it),short=S.me.balance<it.price;
+  openSheet('<div class="sel">'+art(it,i)+'<div><h3>'+esc(it.name)+'</h3><span style="color:var(--mute)">'+esc(it.anime)+'</span></div></div>'+
+  '<p>'+(short?"You need "+money(it.price-S.me.balance)+" more Edollers.":"This will use "+money(it.price)+" from your balance of "+money(S.me.balance)+".")+'</p>'+
+  '<button class="pill" '+(short?"disabled style=\"opacity:.5\"":"")+' data-do="buy" data-id="'+esc(id)+'">Buy for '+money(it.price)+'</button>'+
+  '<button class="pill ghost" data-act="close">Cancel</button>');
+}
+function doBuy(id,btn){
+  btn.disabled=true;
+  api("/api/shop/buy",{id:id}).then(function(r){
+    S.me.balance=r.balance;S.me.waifus++;
+    var it=findItem(id);if(it)it.owned=true;
+    closeSheet();drawShop();renderHome();renderMe();toast("Added to your collection");
+  }).catch(function(e){btn.disabled=false;fail(e)});
+}
+function confirmRemove(id){
+  var it=findItem(id);if(!it)return;
+  openSheet('<h3>Remove from shop?</h3><p>'+esc(it.name)+' will no longer be available. Users who already own it keep it.</p>'+
+  '<button class="pill" style="background:var(--danger);color:#fff" data-do="rm" data-id="'+esc(id)+'">Remove</button><button class="pill ghost" data-act="close">Cancel</button>');
+}
+function addSheet(){
+  S.pick=null;
+  openSheet('<h3>Add to shop</h3><p>Search your character catalog by name or anime.</p><input class="search" id="cq" type="search" placeholder="Search catalog" autocomplete="off" style="width:100%;margin-bottom:8px"><div id="cres"></div>');
+  setTimeout(function(){var e=$("cq");if(e)e.focus()},350);
+}
+function drawCat(){
+  $("cres").innerHTML=S.cat.length?S.cat.map(function(c,i){
+    return '<button class="res" data-pick="'+i+'">'+thumb(c,i)+'<div class="t"><b>'+esc(c.name)+'</b><span>'+esc(c.anime)+'</span></div>'+(c.in_shop?'<em>In shop · '+money(c.price)+'</em>':"")+'</button>';
+  }).join(""):'<div class="empty">No matches.</div>';
+}
+function pickCat(i){
+  var c=S.cat[i];if(!c)return;S.pick=c;
+  openSheet('<div class="sel">'+art(c,i)+'<div><h3>'+esc(c.name)+'</h3><span style="color:var(--mute)">'+esc(c.anime)+'</span></div></div>'+
+  '<input class="search" id="pr" type="number" inputmode="numeric" min="1" placeholder="Price in Edollers" value="'+(c.price||"")+'" style="width:100%">'+
+  '<button class="pill" data-do="add">'+(c.in_shop?"Update price":"Add to shop")+'</button><button class="pill ghost" data-act="close">Cancel</button>');
+}
+function doAdd(btn){
+  var price=parseInt($("pr").value,10);
+  if(!(price>0)){toast("Enter a valid price.");return}
+  btn.disabled=true;
+  api("/api/shop/add",{id:S.pick.id,price:price}).then(function(){closeSheet();toast("Shop updated");return loadShop(false)}).catch(function(e){btn.disabled=false;fail(e)});
+}
+function doRemove(id,btn){
+  btn.disabled=true;
+  api("/api/shop/remove",{id:id}).then(function(){closeSheet();toast("Removed from shop");return loadShop(false)}).catch(function(e){btn.disabled=false;fail(e)});
+}
+
+/* ---------- leaderboard ---------- */
+function loadBoard(){
+  var box=$("top");
+  if(!box.innerHTML)box.innerHTML='<div class="sk" style="aspect-ratio:3/2"></div>';
+  api("/api/leaderboard?kind="+S.lb).then(function(r){
+    box.innerHTML='<div class="seg"><button data-lb="coins" aria-pressed="'+(S.lb==="coins")+'">Edollers</button><button data-lb="waifus" aria-pressed="'+(S.lb==="waifus")+'">Waifus</button></div>'+
+    (r.top.length?r.top.map(function(u,i){
+      return '<div class="row'+(u.me?" me":"")+'"><span class="n">'+(i+1)+'</span><span class="who">'+esc(u.name)+(u.me?" (you)":"")+'</span><span class="v">'+(S.lb==="coins"?money(u.score):fmt(u.score))+'</span></div>';
+    }).join(""):'<div class="empty">Nothing here yet.</div>');
+  }).catch(fail);
+}
+
+/* ---------- navigation ---------- */
+function setTab(t){
+  document.querySelectorAll(".tab").forEach(function(b){b.setAttribute("aria-selected",b.dataset.tab===t)});
+  document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("on",v.id===t)});
+  window.scrollTo({top:0});
+  if(t==="shop"){if(!$("grid"))shopShell();if(!S.shopLoaded)loadShop(false);else drawShop()}
+  if(t==="top")loadBoard();
+  if(t==="me")renderMe();
+  if(t==="home")renderHome();
+}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("button");if(!t)return;
+  var d=t.dataset;
+  if(d.tab)setTab(d.tab);
+  else if(d.buy)confirmBuy(d.buy);
+  else if(d.rm)confirmRemove(d.rm);
+  else if(d.act==="close")closeSheet();
+  else if(d.act==="add")addSheet();
+  else if(d.act==="more"){S.page++;loadShop(true)}
+  else if(d.pick!==undefined)pickCat(+d.pick);
+  else if(d.lb){S.lb=d.lb;loadBoard()}
+  else if(d.do==="buy")doBuy(d.id,t);
+  else if(d.do==="rm")doRemove(d.id,t);
+  else if(d.do==="add")doAdd(t);
+});
+$("scrim").addEventListener("click",closeSheet);
+var qt;
+document.addEventListener("input",function(e){
+  var id=e.target.id;
+  if(id==="q"){clearTimeout(qt);var v=e.target.value;qt=setTimeout(function(){S.q=v;loadShop(false)},300)}
+  if(id==="cq"){clearTimeout(qt);var w=e.target.value;qt=setTimeout(function(){
+    if(w.trim().length<2){S.cat=[];drawCat();return}
+    api("/api/admin/catalog?q="+encodeURIComponent(w)).then(function(r){S.cat=r.items;drawCat()}).catch(fail)},300)}
+});
+
+/* ---------- boot ---------- */
+renderHome();
+api("/api/me").then(function(r){S.me=r;renderAvatar();renderHome();renderMe();shopShell();return loadShop(false)}).catch(fail);
+</script>
+</body>
+</html>
