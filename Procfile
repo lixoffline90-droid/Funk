@@ -1,1 +1,1 @@
-worker: python3 -m NoxxNetwork
+web: python3 -m NoxxNetwork

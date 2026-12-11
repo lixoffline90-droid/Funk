@@ -81,6 +81,10 @@
       "description": "Your Heroku API key",
       "value": "",
       "required": false
+    },
+    "WEBAPP_URL": {
+      "description": "Public https URL of this app, e.g. https://your-app.herokuapp.com",
+      "required": false
     }
   },
   "buildpacks": [
