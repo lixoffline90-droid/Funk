@@ -73,19 +73,8 @@ async def message_counter(update: Update, context: CallbackContext) -> None:
     if not chat or chat.type not in {"group", "supergroup"}:
         return
 
-    msg = update.effective_message
-    if not msg:
-        return
-
-    # ── Sirf user ka text count hoga (commands included) ──
-    sender = update.effective_user
-    if not sender or sender.is_bot:
-        return
-    if not msg.text:
-        return
-
     chat_id = str(chat.id)
-    user_id = sender.id
+    user_id = update.effective_user.id if update.effective_user else 0
 
     if chat_id not in locks:
         locks[chat_id] = asyncio.Lock()
@@ -125,10 +114,11 @@ async def message_counter(update: Update, context: CallbackContext) -> None:
                 if user_id in warned_users and time.time() - warned_users[user_id] < 600:
                     return
                 warned_users[user_id] = time.time()
-                await msg.reply_text(
-                    f"⚠️ Don't Spam {sender.first_name}...\n"
-                    "Your Messages Will be ignored for 10 Minutes..."
-                )
+                if update.message:
+                    await update.message.reply_text(
+                        f"⚠️ Don't Spam {update.effective_user.first_name}...\n"
+                        "Your Messages Will be ignored for 10 Minutes..."
+                    )
                 return
         else:
             last_user[chat_id] = {'user_id': user_id, 'count': 1}
@@ -186,8 +176,7 @@ async def choose_character_by_rarity(all_characters, chat_id):
             weighted_groups.append((number, weight, chars))
 
     if not weighted_groups:
-        character = random.choice(filtered)
-        return character, rarity_id_from_value(character.get('rarity'))
+        return random.choice(filtered)
 
     chosen = random.choices(
         [item[0] for item in weighted_groups],
@@ -232,31 +221,6 @@ async def send_image(update: Update, context: CallbackContext) -> None:
     first_correct_guesses.pop(chat_id, None)
 
     symbol = rarity_symbol(character.get('rarity'))
-
-    # Send a rarity-emoji teaser only for selected seasonal/event rarities.
-    TEASER_RARITY_IDS = {
-        2,   # 🌟 Galaxies
-        3,   # 🌤️ Summer
-        4,   # 🍬 Galactic
-        5,   # 🎄 Christmas
-        6,   # 🎨 Holi edition
-        7,   # 🐦‍🔥 Marvelous
-        9,   # 🔖 Manga rush
-        11,  # 🛖 Tribe
-        12,  # 🛷 X-Mas
-        16,  # 🧣 Winters
-        17,  # 🪁 Skyrise
-        18,  # 🪔 Diwali edition
-        19,  # 🪢 Corrupted
-        20,  # 🪼 Exotic
-        22,  # 💝 Valentine
-        23,  # 🧶 Crochet Edition
-    }
-
-    if chosen_rarity_id in TEASER_RARITY_IDS:
-        await context.bot.send_message(chat_id=chat_id, text=symbol)
-        await asyncio.sleep(4)
-
     await context.bot.send_photo(
         chat_id=chat_id,
         photo=character['img_url'],
@@ -268,7 +232,7 @@ async def send_image(update: Update, context: CallbackContext) -> None:
 async def send_expiry_notice(update: Update, context: CallbackContext, character: dict) -> None:
     keyboard = [[InlineKeyboardButton("Iɴғᴏ", callback_data=f"charinfo:{character.get('id')}")]]
     name = escape(str(character.get('name', 'Unknown')))
-    text = f"❄️ <b>Character has Disappeared:</b>\n{name}\n<b>Gᴇᴛ Iɴғᴏ:</b>"
+    text = f"❄️ <b>Character has Disappeared:</b>\n{name}\n\n<b>Gᴇᴛ Iɴғᴏ:</b>"
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=text,
@@ -283,10 +247,6 @@ async def send_expiry_notice(update: Update, context: CallbackContext, character
 async def guess(update: Update, context: CallbackContext) -> None:
     chat_id = update.effective_chat.id
     user_id = update.effective_user.id
-
-    # ── Spam-ignored users guess nahi kar sakte ──
-    if user_id in warned_users and time.time() - warned_users[user_id] < 600:
-        return
 
     if chat_id not in last_characters:
         return
@@ -420,24 +380,15 @@ async def fav(update: Update, context: CallbackContext) -> None:
 async def character_info_callback(update: Update, context: CallbackContext) -> None:
     query = update.callback_query
     await query.answer()
-
     character_id = query.data.split(":", 1)[1]
     character = await collection.find_one({'id': character_id})
     if not character:
         await query.answer("Character not found.", show_alert=True)
         return
-
-    # Disappear wala message delete (bot ka apna msg hai)
-    try:
-        await query.message.delete()
-    except Exception as e:
-        LOGGER.warning(f"[charinfo] delete failed: {e}")
-
     emoji = str(character.get('emoji') or '').strip()
     name = escape(str(character.get('name', 'Unknown')))
     if emoji:
         name = f"{name} ({escape(emoji)})"
-
     caption = (
         "[ Character Details ]\n"
         f"• Name: {name}\n"
@@ -446,7 +397,6 @@ async def character_info_callback(update: Update, context: CallbackContext) -> N
         f"• ID: {escape(str(character.get('id', character_id)))}\n\n"
         f"Requested By: <a href=\"tg://user?id={query.from_user.id}\">{escape(query.from_user.first_name or 'User')}</a>"
     )
-
     await context.bot.send_photo(
         chat_id=query.message.chat.id,
         photo=character.get('img_url'),
@@ -484,7 +434,7 @@ async def character_info_command(update: Update, context: CallbackContext) -> No
 def register_handlers() -> None:
     application.add_handler(CommandHandler(["guess", "protecc", "collect", "grab", "hunt"], guess, block=False))
     application.add_handler(CommandHandler("fav", fav, block=False))
-    application.add_handler(CommandHandler(["w", "wchar", "info"], character_info_command, block=False))
+    application.add_handler(CommandHandler(["w", "info"], character_info_command, block=False))
     application.add_handler(CallbackQueryHandler(character_info_callback, pattern=r"^charinfo:", block=False))
     application.add_handler(MessageHandler(filters.ALL, message_counter, block=False), group=1)
 
@@ -501,6 +451,13 @@ async def runner() -> None:
     """Start PTB + Waifuu (Pyrogram) on the SAME event loop."""
     register_handlers()
     await _ensure_indexes()
+
+    # ── Mini App web server (API + /webapp) ─────────────────────
+    try:
+        from NoxxNetwork.modules.webapp import start_webapp
+        await start_webapp()
+    except Exception as exc:
+        LOGGER.warning("Mini App server not started: %s", exc)
 
     # ── Pyrogram: start() with no_updates=True ─────────────────
     # • start() authorizes the bot (needed for get_me / send_rich_message)
