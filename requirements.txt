@@ -1,19 +1,9 @@
-# Core
-motor
-aiohttp
-requests
 python-telegram-bot==20.6
-pymongo
-pyrogram
-kurigram
+kurigram>=2.2        # provides the `pyrogram` module (do NOT also install `pyrogram`)
 tgcrypto
-python-dotenv
-cachetools
-
-# Scheduler / rate-limit
-pyrate-limiter==3.1.0
-apscheduler==3.6.3
-
-# Extra safety
-pytz
-TgCrypto
+motor>=3.3,<4
+pymongo>=4.6,<5
+aiohttp>=3.9,<4
+python-dotenv>=1.0
+cachetools>=5.3
+httpx>=0.25

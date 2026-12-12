@@ -1,24 +1,9 @@
-# Waifu Hub Mini App
+# Waifu Catcher Mini App
 
-Tabs: Home, Shop, Leaderboard, Profile.
-
-Files:
-- `NoxxNetwork/modules/webapp.py`  API (initData verified), static server, `/app` command
-- `webapp/index.html`              Mini App frontend (English, minimal UI)
-- `NoxxNetwork/__main__.py`        starts the web server in `runner()` (+7 lines)
-- `Procfile`, `app.json`           web process and `WEBAPP_URL` env
-
-Shop rules:
-- Only `OWNER_ID` and `SUDO_USERS` see the Add / Remove controls and can use them.
-- Admins pick any character from `anime_characters_lol` and set a price in Edollers.
-- Items are stored in the new collection `webshop_items` (created automatically).
-- A purchase debits `user_coins` atomically and pushes the character into `user_collection`.
-  A user can own each shop waifu once; if delivery fails the user is refunded.
-
-Setup:
-1. Deploy so the bot has a public HTTPS URL (heroku.yml already runs a web process).
-2. Set env `WEBAPP_URL=https://<your-app>.herokuapp.com` (optional: `SHOP_MAX_PRICE`).
-3. @BotFather -> your bot -> Bot Settings -> Menu Button -> same URL.
-4. Send `/app` to the bot in a private chat.
-
-Open `webapp/index.html` in a normal browser to preview it with demo data.
+Tabs: Home · Shop · Market · Games · Ranks · Profile (+ Admin for owner/sudo).
+- **Settings** have no tab: tap your profile card → theme (7), language (en, hi, uz, ru, es, id, tr), effects (full/lite), favourites, pinned badges.
+- **Daily**: once per UTC day; streak resets after a missed day; every 7th day pays a bonus (`DAILY_REWARDS`, `DAILY_BONUS`).
+- **Badges**: 10 kinds × bronze/silver/gold/diamond, unlocked automatically, reward coins claimed from Profile.
+- **Market**: same collections, locks and 5% tax as the chat commands (`/market`, `/sellwaifu`, `/wbuy` still work).
+- **Admin**: stats, shop manager, banners (event carousel), users (coins/ban), listings, audit log.
+- Collections added: `webapp_daily`, `webapp_badges`, `webapp_users`, `webapp_banners`, `webapp_admin_log`, `webshop_items`, `webshop_purchases`, `webgames_mines`.

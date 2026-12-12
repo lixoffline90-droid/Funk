@@ -1,6 +1,6 @@
 {
   "name": "WaifuCatcher",
-  "description": "A Telegram Waifu Catcher Bot, written in Python with Pyrogram and Py-Tgcalls.",
+  "description": "Waifu Catcher: Telegram waifu collecting bot with a Mini App.",
   "logo": "https://telegra.ph/Aviax-02-24",
   "keywords": [
     "python3",
