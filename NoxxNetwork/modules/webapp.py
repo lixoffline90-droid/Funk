@@ -11,6 +11,8 @@ Env:
     WEBAPP_URL       public https URL of this server (used by the /shop button)
     PORT             port to listen on (Heroku sets this automatically)
     WEBAPP_SHORT_NAME  short name of the Mini App made with BotFather /newapp (enables /shop in groups)
+    MINES_EDGE / MINES_MIN_BET / MINES_MAX_BET / MINES_MAX_PAYOUT   Mines tuning (defaults 0.03 / 10 / 100000 / 5000000)
+    PRIVACY_URL      optional external privacy policy link (otherwise the in-app text is shown)
     SHOP_IMAGE_URL   image shown with the /shop message (optional)
     SHOP_MAX_PRICE   highest price an admin can set (default 10,000,000)
 """
@@ -20,6 +22,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import time
 from urllib.parse import parse_qsl
 
@@ -32,7 +35,9 @@ from NoxxNetwork import (
     BOT_USERNAME,
     LOGGER,
     OWNER_ID,
+    SUPPORT_CHAT,
     TOKEN,
+    UPDATE_CHAT,
     application,
     collection,
     db,
@@ -43,11 +48,20 @@ from NoxxNetwork.modules.coin import coins_collection, get_balance
 from NoxxNetwork.modules.moderation import is_user_banned
 
 shop_items = db["webshop_items"]
+mines_col = db["webgames_mines"]
 WEBROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "webapp"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 MAX_PRICE = int(os.getenv("SHOP_MAX_PRICE", "10000000"))
 PAGE_SIZE = 20
-LOCKS: dict = {}  # uid -> asyncio.Lock (prevents double purchase)
+LOCKS: dict = {}  # uid -> asyncio.Lock (prevents double purchase / double click)
+
+# ── Mines settings (tune with env vars) ───────────────────────────────
+GRID = 25
+MODES = {"easy": 3, "medium": 5, "hard": 10}          # mode -> number of mines
+EDGE = float(os.getenv("MINES_EDGE", "0.03"))          # house edge (0.03 = 3%)
+MIN_BET = int(os.getenv("MINES_MIN_BET", "10"))
+MAX_BET = int(os.getenv("MINES_MAX_BET", "100000"))
+MAX_PAYOUT = int(os.getenv("MINES_MAX_PAYOUT", "5000000"))
 
 
 # ── Telegram initData verification ────────────────────────────────────
@@ -120,6 +134,13 @@ async def api_me(request: web.Request):
         "waifus": len(doc.get("characters", [])),
         "rank": await coins_collection.count_documents({"coins": {"$gt": bal}}) + 1,
         "admin": request["admin"],
+        "username": u.get("username"),
+        "bot": (BOT_USERNAME or "").lstrip("@"),
+        "support": (SUPPORT_CHAT or "").lstrip("@"),
+        "updates": (UPDATE_CHAT or "").lstrip("@"),
+        "privacy_url": os.getenv("PRIVACY_URL", "").strip(),
+        "mines": {"min": MIN_BET, "max": MAX_BET, "grid": GRID,
+                  "modes": [{"id": k, "mines": v, "first": round(mines_mult(v, 1), 2)} for k, v in MODES.items()]},
     })
 
 
@@ -273,6 +294,144 @@ async def api_shop_remove(request: web.Request):
     return web.json_response({"ok": bool(res.deleted_count)})
 
 
+# ── Mines (server decides everything; the client never sees mine positions) ──
+def mines_mult(mines: int, k: int) -> float:
+    """Fair multiplier after k safe picks, minus the house edge."""
+    if k <= 0:
+        return 1.0
+    m = 1.0
+    for i in range(k):
+        m *= (GRID - i) / (GRID - mines - i)
+    return m * (1 - EDGE)
+
+
+def _payout(bet: int, mines: int, k: int) -> int:
+    return min(int(bet * mines_mult(mines, k)), MAX_PAYOUT)
+
+
+def _game_view(g: dict, reveal: bool = False) -> dict:
+    k, mc = len(g["revealed"]), g["mines_count"]
+    view = {
+        "mode": g["mode"], "mines_count": mc, "bet": g["bet"], "status": g["status"],
+        "revealed": g["revealed"], "mult": round(mines_mult(mc, k), 4),
+        "cash": _payout(g["bet"], mc, k) if k else 0,
+        "next_mult": round(mines_mult(mc, k + 1), 4) if k < GRID - mc else None,
+    }
+    if reveal:
+        view["mines"] = g["mines"]
+    return view
+
+
+async def _active_game(uid: int):
+    return await mines_col.find_one({"user_id": uid, "status": "active"})
+
+
+async def api_mines_state(request: web.Request):
+    g = await _active_game(request["user"]["id"])
+    return web.json_response({"game": _game_view(g) if g else None})
+
+
+async def api_mines_start(request: web.Request):
+    uid = request["user"]["id"]
+    body = await _body(request)
+    mode = body.get("mode")
+    try:
+        bet = int(body.get("bet", 0))
+    except (TypeError, ValueError):
+        return _err("Enter a valid bet.")
+    if mode not in MODES:
+        return _err("Choose a difficulty.")
+    if not MIN_BET <= bet <= MAX_BET:
+        return _err(f"Bet must be between {MIN_BET:,} and {MAX_BET:,}.")
+
+    async with LOCKS.setdefault(uid, asyncio.Lock()):
+        if await _active_game(uid):
+            return _err("You already have a game in progress.", 409)
+        paid = await coins_collection.find_one_and_update(
+            {"user_id": uid, "coins": {"$gte": bet}},
+            {"$inc": {"coins": -bet}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not paid:
+            return _err("Not enough Edollers.", 402)
+        mc = MODES[mode]
+        game = {"user_id": uid, "mode": mode, "mines_count": mc, "bet": bet,
+                "mines": sorted(secrets.SystemRandom().sample(range(GRID), mc)),
+                "revealed": [], "status": "active", "created_at": int(time.time())}
+        try:
+            await mines_col.insert_one(game)
+        except Exception as exc:
+            LOGGER.error("[mines] could not start, refunding %s: %s", uid, exc)
+            await coins_collection.update_one({"user_id": uid}, {"$inc": {"coins": bet}})
+            return _err("Could not start the game. You were not charged.", 500)
+    return web.json_response({"game": _game_view(game), "balance": int(paid.get("coins", 0))})
+
+
+async def _settle(g: dict, status: str, pay: int, uid: int, extra: dict | None = None) -> bool:
+    """Atomically close an active game, then credit the payout."""
+    claimed = await mines_col.find_one_and_update(
+        {"_id": g["_id"], "status": "active"},
+        {"$set": {"status": status, "payout": pay, "ended_at": int(time.time()), **(extra or {})}},
+    )
+    if not claimed:
+        return False
+    if pay:
+        try:
+            await coins_collection.update_one({"user_id": uid}, {"$inc": {"coins": pay}}, upsert=True)
+        except Exception as exc:
+            LOGGER.error("[mines] payout failed for %s: %s", uid, exc)
+            await mines_col.update_one({"_id": g["_id"]}, {"$set": {"status": "active"}})
+            return False
+    g["status"] = status
+    return True
+
+
+async def api_mines_reveal(request: web.Request):
+    uid = request["user"]["id"]
+    try:
+        tile = int((await _body(request)).get("tile", -1))
+    except (TypeError, ValueError):
+        tile = -1
+    if not 0 <= tile < GRID:
+        return _err("Invalid tile.")
+
+    async with LOCKS.setdefault(uid, asyncio.Lock()):
+        g = await _active_game(uid)
+        if not g:
+            return _err("No active game.", 404)
+        if tile in g["revealed"]:
+            return _err("Tile already opened.", 409)
+
+        if tile in g["mines"]:
+            await _settle(g, "lost", 0, uid, {"picked": tile})
+            return web.json_response({"boom": True, "tile": tile, "game": _game_view(g, True),
+                                      "balance": await get_balance(uid)})
+
+        g["revealed"].append(tile)
+        await mines_col.update_one({"_id": g["_id"]}, {"$set": {"revealed": g["revealed"]}})
+        if len(g["revealed"]) == GRID - g["mines_count"]:          # board cleared: auto cash out
+            pay = _payout(g["bet"], g["mines_count"], len(g["revealed"]))
+            if not await _settle(g, "cashed", pay, uid):
+                return _err("Could not finish the game. Try again.", 500)
+            return web.json_response({"boom": False, "cleared": True, "payout": pay, "tile": tile,
+                                      "game": _game_view(g, True), "balance": await get_balance(uid)})
+        return web.json_response({"boom": False, "tile": tile, "game": _game_view(g)})
+
+
+async def api_mines_cashout(request: web.Request):
+    uid = request["user"]["id"]
+    async with LOCKS.setdefault(uid, asyncio.Lock()):
+        g = await _active_game(uid)
+        if not g:
+            return _err("No active game.", 404)
+        if not g["revealed"]:
+            return _err("Open at least one tile first.")
+        pay = _payout(g["bet"], g["mines_count"], len(g["revealed"]))
+        if not await _settle(g, "cashed", pay, uid):
+            return _err("Could not cash out. Try again.", 500)
+        return web.json_response({"payout": pay, "game": _game_view(g, True), "balance": await get_balance(uid)})
+
+
 # ── static ────────────────────────────────────────────────────────────
 async def index(request: web.Request):
     return web.FileResponse(os.path.join(WEBROOT, "index.html"), headers={"Cache-Control": "no-cache"})
@@ -293,6 +452,10 @@ async def start_webapp() -> None:
         await shop_items.create_index("waifu_id", unique=True)
     except Exception as exc:
         LOGGER.warning("[webapp] shop index: %s", exc)
+    try:
+        await mines_col.create_index("user_id", unique=True, partialFilterExpression={"status": "active"})
+    except Exception as exc:
+        LOGGER.warning("[webapp] mines index: %s", exc)
     app = web.Application(middlewares=[auth_mw])
     app.add_routes([
         web.get("/", index),
@@ -304,6 +467,10 @@ async def start_webapp() -> None:
         web.get("/api/admin/catalog", api_admin_catalog),
         web.post("/api/shop/add", api_shop_add),
         web.post("/api/shop/remove", api_shop_remove),
+        web.get("/api/mines/state", api_mines_state),
+        web.post("/api/mines/start", api_mines_start),
+        web.post("/api/mines/reveal", api_mines_reveal),
+        web.post("/api/mines/cashout", api_mines_cashout),
     ])
     _runner = web.AppRunner(app)
     await _runner.setup()
