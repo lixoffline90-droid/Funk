@@ -479,6 +479,16 @@ async def runner() -> None:
         LOGGER.warning("Waifuu (Pyrogram) client not available")
 
     # ── PTB: start polling ──────────────────────────────────────
+    async def _on_error(update, context):
+        LOGGER.error("Unhandled error while handling an update", exc_info=context.error)
+        if OWNER_ID_:
+            try:
+                await context.bot.send_message(OWNER_ID_, f"⚠️ Bot error: {type(context.error).__name__}: {str(context.error)[:300]}")
+            except Exception:
+                pass
+
+    from NoxxNetwork import OWNER_ID as OWNER_ID_
+    application.add_error_handler(_on_error)
     await application.initialize()
     await application.start()
     await application.updater.start_polling(drop_pending_updates=True)
