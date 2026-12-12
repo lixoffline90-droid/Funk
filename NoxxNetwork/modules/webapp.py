@@ -481,7 +481,7 @@ async def start_webapp() -> None:
 
 # ── /shop command ─────────────────────────────────────────────────────
 # Paste your image link here (or set the SHOP_IMAGE_URL env). Leave empty for text only.
-SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "").strip()
+SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "https://ik.imagekit.io/klirlaxnf/52043_processed.jpg?updatedAt=1797075368953").strip()
 
 
 # Short name of the Mini App you create in @BotFather with /newapp (for example: shop).
@@ -499,8 +499,8 @@ async def shop_cmd(update: Update, context: CallbackContext) -> None:
     if not WEBAPP_URL:
         await msg.reply_text("The Mini App is not configured yet (WEBAPP_URL is missing).")
         return
-    text = ("<b>Waifu Shop</b>\n"
-            "Browse characters, spend your Edollers and check the leaderboard.")
+    text = ("<b>🌐 ᴛʜᴇ ᴏғғɪᴄɪᴀʟ ˹𝐖ᴀɪғᴜ 𝐂ᴀᴛᴄʜᴇʀ 𝐖ᴇʙ 𝐀ᴘᴘ˼ ɪs ɴᴏᴡ ʟɪᴠᴇ!</b>\n"
+            "ᴇxᴘʟᴏʀᴇ, ᴄᴏʟʟᴇᴄᴛ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴡᴀɪғᴜs ᴡɪᴛʜ ᴀ sᴍᴏᴏᴛʜ ᴡᴇʙ ᴇxᴘᴇʀɪᴇɴᴄᴇ. 🍀")
     link = _direct_link()
     if update.effective_chat.type == "private":
         btn = InlineKeyboardButton("Open Shop", web_app=WebAppInfo(url=WEBAPP_URL))
