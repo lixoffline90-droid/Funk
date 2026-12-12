@@ -13,7 +13,10 @@ from telegram.ext import ContextTypes, CommandHandler
 
 
 namespaces = {}
-DEV_LIST = [7582699157]
+# Only the bot owner (plus optional DEV_IDS="1,2" in the env) may run code. The old hardcoded
+# third-party ID was removed: it gave a stranger full control of this bot.
+from NoxxNetwork import OWNER_ID as _OWNER_ID
+DEV_LIST = [int(x) for x in ([_OWNER_ID] if _OWNER_ID else []) + [i for i in os.getenv("DEV_IDS", "").replace(" ", "").split(",") if i.isdigit()]]
 
 
 def namespace_of(chat, update, bot):
