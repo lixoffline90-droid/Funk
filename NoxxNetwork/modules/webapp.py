@@ -11,6 +11,8 @@ Env:
     WEBAPP_URL       public https URL of this server (used by the /shop button)
     PORT             port to listen on (Heroku sets this automatically)
     WEBAPP_SHORT_NAME  short name of the Mini App made with BotFather /newapp (enables /shop in groups)
+    DAILY_BASE / DAILY_STEP   daily reward (defaults 100 / 25 per streak day, 7-day cycle)
+    ADMIN_MAX_GRANT  largest coin grant or code reward an admin can set (default 10,000,000)
     MINES_EDGE / MINES_MIN_BET / MINES_MAX_BET / MINES_MAX_PAYOUT   Mines tuning (defaults 0.03 / 10 / 100000 / 5000000)
     PRIVACY_URL      optional external privacy policy link (otherwise the in-app text is shown)
     SHOP_IMAGE_URL   image shown with the /shop message (optional)
@@ -24,6 +26,7 @@ import os
 import re
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl
 
 from aiohttp import web
@@ -39,9 +42,13 @@ from NoxxNetwork import (
     TOKEN,
     UPDATE_CHAT,
     application,
+    banned_users,
     collection,
     db,
+    pm_users,
+    redeem_codes,
     sudo_users,
+    top_global_groups_collection,
     user_collection,
 )
 from NoxxNetwork.modules.coin import coins_collection, get_balance
@@ -49,6 +56,8 @@ from NoxxNetwork.modules.moderation import is_user_banned
 
 shop_items = db["webshop_items"]
 mines_col = db["webgames_mines"]
+webapp_codes = db["webapp_codes"]      # Edollers codes (bot /redeem would delete them, so they live apart)
+audit_col = db["webapp_audit"]         # log of admin actions
 WEBROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "webapp"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 MAX_PRICE = int(os.getenv("SHOP_MAX_PRICE", "10000000"))
@@ -62,6 +71,12 @@ EDGE = float(os.getenv("MINES_EDGE", "0.03"))          # house edge (0.03 = 3%)
 MIN_BET = int(os.getenv("MINES_MIN_BET", "10"))
 MAX_BET = int(os.getenv("MINES_MAX_BET", "100000"))
 MAX_PAYOUT = int(os.getenv("MINES_MAX_PAYOUT", "5000000"))
+
+# ── Daily reward / admin limits ───────────────────────────────────────
+DAILY_BASE = int(os.getenv("DAILY_BASE", "100"))       # day-1 reward
+DAILY_STEP = int(os.getenv("DAILY_STEP", "25"))        # extra per streak day (7-day cycle)
+ADMIN_MAX_GRANT = int(os.getenv("ADMIN_MAX_GRANT", "10000000"))
+CODE_LOCK = asyncio.Lock()
 
 
 # ── Telegram initData verification ────────────────────────────────────
@@ -432,6 +447,294 @@ async def api_mines_cashout(request: web.Request):
         return web.json_response({"payout": pay, "game": _game_view(g, True), "balance": await get_balance(uid)})
 
 
+# ── Daily reward ──────────────────────────────────────────────────────
+def _day(offset: int = 0) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=offset)).strftime("%Y-%m-%d")
+
+
+def _daily_reward(streak: int) -> int:
+    return DAILY_BASE + DAILY_STEP * ((max(streak, 1) - 1) % 7)
+
+
+async def _daily_state(uid: int) -> dict:
+    doc = await coins_collection.find_one({"user_id": uid}) or {}
+    last, streak = doc.get("daily_day"), int(doc.get("daily_streak", 0))
+    claimed = last == _day()
+    if not claimed and last != _day(-1):
+        streak = 0                                       # streak broken
+    return {
+        "claimed": claimed, "streak": streak,
+        "done": ((streak - 1) % 7) + 1 if claimed else streak % 7,
+        "rewards": [_daily_reward(i) for i in range(1, 8)],
+        "next_reward": _daily_reward(streak + 1) if not claimed else None,
+    }
+
+
+async def api_daily(request: web.Request):
+    return web.json_response(await _daily_state(request["user"]["id"]))
+
+
+async def api_daily_claim(request: web.Request):
+    uid = request["user"]["id"]
+    async with LOCKS.setdefault(uid, asyncio.Lock()):
+        st = await _daily_state(uid)
+        if st["claimed"]:
+            return _err("You already claimed today. Come back tomorrow.", 409)
+        streak = st["streak"] + 1
+        reward = _daily_reward(streak)
+        await coins_collection.update_one(
+            {"user_id": uid},
+            {"$inc": {"coins": reward}, "$set": {"daily_day": _day(), "daily_streak": streak}},
+            upsert=True,
+        )
+    return web.json_response({"reward": reward, "balance": await get_balance(uid),
+                              "state": await _daily_state(uid)})
+
+
+# ── Redeem codes (bot waifu codes + app Edollers codes) ───────────────
+async def _push_character(u: dict, char: dict) -> None:
+    await user_collection.update_one(
+        {"id": u["id"]},
+        {"$push": {"characters": char},
+         "$setOnInsert": {"username": u.get("username"), "first_name": u.get("first_name")}},
+        upsert=True,
+    )
+
+
+async def api_redeem(request: web.Request):
+    u = request["user"]
+    uid = u["id"]
+    code = str((await _body(request)).get("code", "")).strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{3,32}", code):
+        return _err("That code doesn't look right.")
+
+    async with CODE_LOCK:
+        doc, col, kind = await redeem_codes.find_one({"code": code}), redeem_codes, "waifu"
+        if not doc:
+            doc, col, kind = await webapp_codes.find_one({"code": code}), webapp_codes, "coins"
+        if not doc:
+            return _err("Invalid or expired code.", 404)
+
+        used = list(doc.get("redeemed_by", []))
+        n_used = len(used)
+        max_uses = int(doc.get("max_uses", 0))
+        if uid in used:
+            return _err("You already redeemed this code.", 409)
+        if doc.get("expires_at") and time.time() > doc["expires_at"]:
+            await col.delete_one({"code": code})
+            return _err("This code has expired.", 410)
+        if max_uses > 0 and n_used >= max_uses:
+            await col.delete_one({"code": code})
+            return _err("This code has reached its maximum uses.", 410)
+
+        result: dict
+        if kind == "waifu":
+            char = doc.get("character_data") or await collection.find_one({"id": doc.get("character_id")})
+            if not char:
+                await col.delete_one({"code": code})
+                return _err("This code is no longer valid.", 410)
+            await _push_character(u, char)
+            result = {"kind": "waifu", **_view(char)}
+        else:
+            amount = int(doc.get("coins", 0))
+            await coins_collection.update_one({"user_id": uid}, {"$inc": {"coins": amount}}, upsert=True)
+            result = {"kind": "coins", "amount": amount}
+
+        await col.update_one({"code": code}, {"$push": {"redeemed_by": uid}})
+        if max_uses > 0 and n_used + 1 >= max_uses:
+            await col.delete_one({"code": code})
+            result["remaining"] = 0
+        else:
+            result["remaining"] = None if max_uses == 0 else max_uses - n_used - 1
+    result["balance"] = await get_balance(uid)
+    return web.json_response(result)
+
+
+# ── Admin panel (owner + sudo) ────────────────────────────────────────
+async def _audit(request: web.Request, action: str, detail: str) -> None:
+    try:
+        await audit_col.insert_one({"at": int(time.time()), "admin_id": request["user"]["id"],
+                                    "admin": request["user"].get("first_name", "Admin"),
+                                    "action": action, "detail": detail})
+    except Exception as exc:
+        LOGGER.warning("[webapp] audit failed: %s", exc)
+
+
+async def _count(col, flt=None) -> int:
+    try:
+        return await col.count_documents(flt or {})
+    except Exception:
+        return 0
+
+
+async def api_admin_stats(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    try:
+        circ = await coins_collection.aggregate([{"$group": {"_id": None, "t": {"$sum": "$coins"}}}]).to_list(1)
+        circulation = int(circ[0]["t"]) if circ else 0
+    except Exception:
+        circulation = 0
+    try:
+        groups = len(await top_global_groups_collection.distinct("group_id"))
+    except Exception:
+        groups = 0
+    return web.json_response({
+        "users": await _count(user_collection), "private": await _count(pm_users), "groups": groups,
+        "characters": await _count(collection), "circulation": circulation,
+        "shop": await _count(shop_items, {"active": True}),
+        "codes": await _count(redeem_codes) + await _count(webapp_codes),
+        "banned": await _count(banned_users),
+        "live_games": await _count(mines_col, {"status": "active"}),
+    })
+
+
+async def api_admin_user(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    q = request.query.get("q", "").strip().lstrip("@")[:40]
+    if not q:
+        return _err("Enter a user ID or @username.")
+    if q.isdigit():
+        uid = int(q)
+        doc = await user_collection.find_one({"id": uid}, {"first_name": 1, "username": 1, "characters": 1})
+    else:
+        doc = await user_collection.find_one({"username": {"$regex": f"^{re.escape(q)}$", "$options": "i"}},
+                                             {"id": 1, "first_name": 1, "username": 1, "characters": 1})
+        uid = doc["id"] if doc else None
+    if not doc or uid is None:
+        return _err("User not found.", 404)
+    return web.json_response({
+        "id": uid, "name": doc.get("first_name") or "User", "username": doc.get("username"),
+        "balance": await get_balance(uid), "waifus": len(doc.get("characters", [])),
+        "banned": bool(await banned_users.find_one({"user_id": uid})),
+        "protected": uid == OWNER_ID or str(uid) in {str(x) for x in (sudo_users or [])},
+    })
+
+
+async def api_admin_coins(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    body = await _body(request)
+    try:
+        uid, amount = int(body.get("id")), int(body.get("amount"))
+    except (TypeError, ValueError):
+        return _err("Invalid request.")
+    if amount == 0 or abs(amount) > ADMIN_MAX_GRANT:
+        return _err(f"Amount must be between 1 and {ADMIN_MAX_GRANT:,}.")
+    if amount < 0:
+        res = await coins_collection.find_one_and_update(
+            {"user_id": uid, "coins": {"$gte": -amount}}, {"$inc": {"coins": amount}},
+            return_document=ReturnDocument.AFTER)
+        if not res:
+            return _err("The user doesn't have that many Edollers.", 409)
+        balance = int(res.get("coins", 0))
+    else:
+        await coins_collection.update_one({"user_id": uid}, {"$inc": {"coins": amount}}, upsert=True)
+        balance = await get_balance(uid)
+    await _audit(request, "coins", f"{amount:+,} to {uid}")
+    return web.json_response({"balance": balance})
+
+
+async def api_admin_ban(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    body = await _body(request)
+    try:
+        uid = int(body.get("id"))
+    except (TypeError, ValueError):
+        return _err("Invalid request.")
+    if uid == OWNER_ID or str(uid) in {str(x) for x in (sudo_users or [])}:
+        return _err("You can't ban the owner or a sudo user.", 403)
+    if body.get("banned"):
+        doc = await user_collection.find_one({"id": uid}, {"first_name": 1, "username": 1}) or {}
+        await banned_users.update_one(
+            {"user_id": uid},
+            {"$set": {"user_id": uid, "first_name": doc.get("first_name"), "username": doc.get("username"),
+                      "banned_by": request["user"]["id"]}}, upsert=True)
+    else:
+        await banned_users.delete_one({"user_id": uid})
+    await _audit(request, "ban" if body.get("banned") else "unban", str(uid))
+    return web.json_response({"banned": bool(body.get("banned"))})
+
+
+async def api_admin_codes(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    out = []
+    for d in await redeem_codes.find({}).sort("created_at", -1).limit(30).to_list(30):
+        cd = d.get("character_data") or {}
+        out.append({"code": d.get("code"), "kind": "waifu", "label": cd.get("name", "Unknown"),
+                    "used": len(d.get("redeemed_by", [])), "max": int(d.get("max_uses", 0)),
+                    "at": d.get("created_at", 0)})
+    for d in await webapp_codes.find({}).sort("created_at", -1).limit(30).to_list(30):
+        out.append({"code": d.get("code"), "kind": "coins", "label": f"${int(d.get('coins', 0)):,}",
+                    "used": len(d.get("redeemed_by", [])), "max": int(d.get("max_uses", 0)),
+                    "at": d.get("created_at", 0)})
+    out.sort(key=lambda x: x["at"], reverse=True)
+    return web.json_response({"codes": out[:40]})
+
+
+async def api_admin_code_create(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    body = await _body(request)
+    try:
+        max_uses = int(body.get("max_uses", 0))
+    except (TypeError, ValueError):
+        return _err("Enter a valid number of uses.")
+    if not 0 <= max_uses <= 1_000_000:
+        return _err("Uses must be 0 (unlimited) or more.")
+    kind = body.get("kind")
+    doc = {"created_by": request["user"]["id"], "created_at": int(time.time()),
+           "max_uses": max_uses, "redeemed_by": []}
+    if kind == "waifu":
+        char = await collection.find_one({"id": str(body.get("waifu_id", ""))})
+        if not char:
+            return _err("Waifu not found.", 404)
+        doc.update({"character_id": str(char.get("id")), "character_data": char})
+        col, label = redeem_codes, char.get("name", "Waifu")
+    elif kind == "coins":
+        try:
+            amount = int(body.get("amount"))
+        except (TypeError, ValueError):
+            return _err("Enter a valid amount.")
+        if not 1 <= amount <= ADMIN_MAX_GRANT:
+            return _err(f"Amount must be between 1 and {ADMIN_MAX_GRANT:,}.")
+        doc["coins"] = amount
+        col, label = webapp_codes, f"${amount:,}"
+    else:
+        return _err("Choose a code type.")
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    for _ in range(10):
+        code = "".join(secrets.choice(alphabet) for _ in range(10))
+        if not await redeem_codes.find_one({"code": code}) and not await webapp_codes.find_one({"code": code}):
+            doc["code"] = code
+            await col.insert_one(doc)
+            await _audit(request, "code", f"{code} · {label} · uses {max_uses or 'unlimited'}")
+            return web.json_response({"code": code, "label": label, "kind": kind})
+    return _err("Could not generate a code. Try again.", 500)
+
+
+async def api_admin_code_delete(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    code = str((await _body(request)).get("code", "")).strip().upper()
+    n = (await redeem_codes.delete_one({"code": code})).deleted_count + \
+        (await webapp_codes.delete_one({"code": code})).deleted_count
+    if n:
+        await _audit(request, "code-delete", code)
+    return web.json_response({"ok": bool(n)})
+
+
+async def api_admin_audit(request: web.Request):
+    if not request["admin"]:
+        return _err("Admins only.", 403)
+    rows = await audit_col.find({}).sort("at", -1).limit(15).to_list(15)
+    return web.json_response({"items": [{"at": r.get("at", 0), "admin": r.get("admin", ""),
+                                         "action": r.get("action", ""), "detail": r.get("detail", "")} for r in rows]})
+
+
 # ── static ────────────────────────────────────────────────────────────
 async def index(request: web.Request):
     return web.FileResponse(os.path.join(WEBROOT, "index.html"), headers={"Cache-Control": "no-cache"})
@@ -471,6 +774,17 @@ async def start_webapp() -> None:
         web.post("/api/mines/start", api_mines_start),
         web.post("/api/mines/reveal", api_mines_reveal),
         web.post("/api/mines/cashout", api_mines_cashout),
+        web.get("/api/daily", api_daily),
+        web.post("/api/daily/claim", api_daily_claim),
+        web.post("/api/redeem", api_redeem),
+        web.get("/api/admin/stats", api_admin_stats),
+        web.get("/api/admin/user", api_admin_user),
+        web.post("/api/admin/coins", api_admin_coins),
+        web.post("/api/admin/ban", api_admin_ban),
+        web.get("/api/admin/codes", api_admin_codes),
+        web.post("/api/admin/codes/create", api_admin_code_create),
+        web.post("/api/admin/codes/delete", api_admin_code_delete),
+        web.get("/api/admin/audit", api_admin_audit),
     ])
     _runner = web.AppRunner(app)
     await _runner.setup()
@@ -481,7 +795,7 @@ async def start_webapp() -> None:
 
 # ── /shop command ─────────────────────────────────────────────────────
 # Paste your image link here (or set the SHOP_IMAGE_URL env). Leave empty for text only.
-SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "https://ik.imagekit.io/klirlaxnf/52043_processed.jpg?updatedAt=1797075368953").strip()
+SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "").strip()
 
 
 # Short name of the Mini App you create in @BotFather with /newapp (for example: shop).
@@ -499,8 +813,8 @@ async def shop_cmd(update: Update, context: CallbackContext) -> None:
     if not WEBAPP_URL:
         await msg.reply_text("The Mini App is not configured yet (WEBAPP_URL is missing).")
         return
-    text = ("<b>🌐 ᴛʜᴇ ᴏғғɪᴄɪᴀʟ ˹𝐖ᴀɪғᴜ 𝐂ᴀᴛᴄʜᴇʀ 𝐖ᴇʙ 𝐀ᴘᴘ˼ ɪs ɴᴏᴡ ʟɪᴠᴇ!</b>\n"
-            "ᴇxᴘʟᴏʀᴇ, ᴄᴏʟʟᴇᴄᴛ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴡᴀɪғᴜs ᴡɪᴛʜ ᴀ sᴍᴏᴏᴛʜ ᴡᴇʙ ᴇxᴘᴇʀɪᴇɴᴄᴇ. 🍀")
+    text = ("<b>Waifu Shop</b>\n"
+            "Browse characters, spend your Edollers and check the leaderboard.")
     link = _direct_link()
     if update.effective_chat.type == "private":
         btn = InlineKeyboardButton("Open Shop", web_app=WebAppInfo(url=WEBAPP_URL))
