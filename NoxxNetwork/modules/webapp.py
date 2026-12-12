@@ -340,8 +340,11 @@ async def shop_cmd(update: Update, context: CallbackContext) -> None:
     elif link:
         btn = InlineKeyboardButton("Open Shop", url=link)  # opens inside the group
     else:
-        btn = InlineKeyboardButton("Open in bot", url=f"https://t.me/{(BOT_USERNAME or '').lstrip('@')}?start=shop")
-        text = "<b>Waifu Shop</b>\nThe shop opens in a private chat with the bot."
+        await msg.reply_text(
+            "Group access is not set up yet. Add the env WEBAPP_SHORT_NAME with the "
+            "short name of your Mini App (see /myapps in @BotFather)."
+        )
+        return
     kb = InlineKeyboardMarkup([[btn]])
 
     if SHOP_IMAGE_URL:
