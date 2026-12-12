@@ -1,0 +1,50 @@
+/* Every theme defines the same tokens. --font-head is the heading font of that theme. */
+:root,[data-theme="sage"]{
+ color-scheme:light;
+ --bg:#e9efea;--bg2:#dde7e0;--surface:#f4f7f2;--surface2:#fff;--ink:#1f3b34;--mute:#69827b;--line:#d3ded7;
+ --accent:#243f38;--on-accent:#eef4ef;--accent2:#b3c46a;--on-accent2:#1f3b34;
+ --danger:#b5483e;--ok:#3f8f5f;--safe:#cfe07b;--bad:#e9a89c;
+ --nav:rgba(244,247,242,.9);--hero:linear-gradient(135deg,#243f38,#3f6a5b);--on-hero:#eef4ef;
+ --shadow:0 10px 26px -14px rgba(31,59,52,.45);--font-head:'Unbounded','Manrope','Noto Sans Devanagari',sans-serif;--glow-k:1}
+[data-theme="sage-dark"]{
+ color-scheme:dark;
+ --bg:#101b18;--bg2:#0c1513;--surface:#182723;--surface2:#1f3029;--ink:#e6efe9;--mute:#8fa8a0;--line:#2a3d37;
+ --accent:#d7e3da;--on-accent:#14231e;--accent2:#b3c46a;--on-accent2:#14231e;
+ --danger:#ef8b80;--ok:#6fcf97;--safe:#b3c46a;--bad:#b9695f;
+ --nav:rgba(24,39,35,.92);--hero:linear-gradient(135deg,#1f3a31,#2f5a49);--on-hero:#eef4ef;
+ --shadow:0 10px 26px -14px #000;--font-head:'Unbounded','Manrope','Noto Sans Devanagari',sans-serif}
+[data-theme="sakura"]{
+ color-scheme:light;
+ --bg:#fdeef3;--bg2:#fbe0ea;--surface:#fff7fa;--surface2:#fff;--ink:#4a2234;--mute:#9a6b80;--line:#f3cddb;
+ --accent:#d6457a;--on-accent:#fff;--accent2:#ffb3cd;--on-accent2:#4a2234;
+ --danger:#c0344f;--ok:#2f9e6b;--safe:#ffc7da;--bad:#e58aa0;
+ --nav:rgba(255,247,250,.92);--hero:linear-gradient(135deg,#e0558a,#ff9ec0);--on-hero:#fff;
+ --shadow:0 10px 26px -14px rgba(214,69,122,.5);--font-head:'Playfair Display','Manrope','Noto Sans Devanagari',serif}
+[data-theme="midnight"]{
+ color-scheme:dark;
+ --bg:#0b1020;--bg2:#080c19;--surface:#131a33;--surface2:#1a2342;--ink:#e8edff;--mute:#8d9ac4;--line:#26305a;
+ --accent:#6ea8ff;--on-accent:#06142e;--accent2:#9d8bff;--on-accent2:#120a33;
+ --danger:#ff7a8a;--ok:#5be3a3;--safe:#4f7bd9;--bad:#a24a63;
+ --nav:rgba(19,26,51,.92);--hero:linear-gradient(135deg,#1c2a63,#4b3f9e);--on-hero:#eef1ff;
+ --shadow:0 10px 26px -14px #000;--font-head:'Playfair Display','Manrope','Noto Sans Devanagari',serif}
+[data-theme="neon"]{
+ color-scheme:dark;
+ --bg:#09060f;--bg2:#06040a;--surface:#150f24;--surface2:#1e1533;--ink:#f2ecff;--mute:#a393c9;--line:#33224f;
+ --accent:#00f0ff;--on-accent:#00161a;--accent2:#ff2bd6;--on-accent2:#1a0014;
+ --danger:#ff4d6d;--ok:#3dffa8;--safe:#12b6c2;--bad:#a21d7d;
+ --nav:rgba(21,15,36,.93);--hero:linear-gradient(135deg,#3a0f6b,#ff2bd6 130%);--on-hero:#fff;
+ --shadow:0 0 22px -8px #00f0ff;--font-head:'Orbitron','Manrope','Noto Sans Devanagari',sans-serif;--glow-k:1.5}
+[data-theme="sunset"]{
+ color-scheme:light;
+ --bg:#fff2e4;--bg2:#ffe5cc;--surface:#fffaf4;--surface2:#fff;--ink:#4a2410;--mute:#a07455;--line:#f6d7b8;
+ --accent:#e4572e;--on-accent:#fff;--accent2:#ffb347;--on-accent2:#4a2410;
+ --danger:#c43a22;--ok:#2f9e6b;--safe:#ffd08a;--bad:#e98f77;
+ --nav:rgba(255,250,244,.93);--hero:linear-gradient(135deg,#e4572e,#ffa24a);--on-hero:#fff;
+ --shadow:0 10px 26px -14px rgba(228,87,46,.55);--font-head:'Fredoka','Manrope','Noto Sans Devanagari',sans-serif}
+[data-theme="amoled"]{
+ color-scheme:dark;
+ --bg:#000;--bg2:#000;--surface:#0e0e10;--surface2:#16161a;--ink:#f1f1f3;--mute:#8b8b95;--line:#222228;
+ --accent:#b388ff;--on-accent:#12062b;--accent2:#5eead4;--on-accent2:#00201c;
+ --danger:#ff6b6b;--ok:#4ade80;--safe:#2dd4bf;--bad:#9f4a4a;
+ --nav:rgba(10,10,12,.94);--hero:linear-gradient(135deg,#1a1033,#3b1d78);--on-hero:#f4eeff;
+ --shadow:0 10px 26px -14px #000;--font-head:'Unbounded','Manrope','Noto Sans Devanagari',sans-serif}
