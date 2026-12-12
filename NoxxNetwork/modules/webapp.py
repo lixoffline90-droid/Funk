@@ -1,5 +1,5 @@
 """
-Waifu Hub Mini App backend.
+Waifu Hub Mini App backend (command: /shop).
 
 * aiohttp API (Telegram initData verified) + static hosting of /webapp/index.html
 * Reuses your collections: user_coins, user_collection, anime_characters_lol
@@ -8,8 +8,9 @@ Waifu Hub Mini App backend.
 * Started from __main__.runner() via start_webapp()
 
 Env:
-    WEBAPP_URL       public https URL of this server (used by the /app button)
+    WEBAPP_URL       public https URL of this server (used by the /shop button)
     PORT             port to listen on (Heroku sets this automatically)
+    SHOP_IMAGE_URL   image shown with the /shop message (optional)
     SHOP_MAX_PRICE   highest price an admin can set (default 10,000,000)
 """
 import asyncio
@@ -310,19 +311,32 @@ async def start_webapp() -> None:
     LOGGER.info("Mini App server listening on :%s", port)
 
 
-# ── /app command ──────────────────────────────────────────────────────
-async def app_cmd(update: Update, context: CallbackContext) -> None:
+# ── /shop command ─────────────────────────────────────────────────────
+# Paste your image link here (or set the SHOP_IMAGE_URL env). Leave empty for text only.
+SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "").strip()
+
+
+async def shop_cmd(update: Update, context: CallbackContext) -> None:
     msg = update.effective_message
     if not WEBAPP_URL:
         await msg.reply_text("The Mini App is not configured yet (WEBAPP_URL is missing).")
         return
     if update.effective_chat.type == "private":
-        btn = InlineKeyboardButton("Open Waifu Hub", web_app=WebAppInfo(url=WEBAPP_URL))
-        text = "Browse the shop, track your balance and see the leaderboard."
+        btn = InlineKeyboardButton("Open Shop", web_app=WebAppInfo(url=WEBAPP_URL))
+        text = ("<b>Waifu Shop</b>\n"
+                "Browse characters, spend your Edollers and check the leaderboard.")
     else:
-        btn = InlineKeyboardButton("Open in bot", url=f"https://t.me/{BOT_USERNAME}?start=app")
-        text = "The Mini App opens in a private chat with the bot."
-    await msg.reply_text(text, reply_markup=InlineKeyboardMarkup([[btn]]))
+        btn = InlineKeyboardButton("Open in bot", url=f"https://t.me/{BOT_USERNAME}?start=shop")
+        text = "<b>Waifu Shop</b>\nThe shop opens in a private chat with the bot."
+    kb = InlineKeyboardMarkup([[btn]])
+
+    if SHOP_IMAGE_URL:
+        try:
+            await msg.reply_photo(photo=SHOP_IMAGE_URL, caption=text, parse_mode="HTML", reply_markup=kb)
+            return
+        except Exception as exc:
+            LOGGER.warning("[webapp] shop image failed, sending text instead: %s", exc)
+    await msg.reply_text(text, parse_mode="HTML", reply_markup=kb)
 
 
-application.add_handler(CommandHandler(["app", "hub"], app_cmd, block=False))
+application.add_handler(CommandHandler("shop", shop_cmd, block=False))
