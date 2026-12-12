@@ -1,4 +1,7 @@
 """Achievements / badges. Progress is computed live; unlocks are stored once."""
+import asyncio
+import time
+
 from pymongo.errors import DuplicateKeyError
 
 from .deps import (badges_col, daily_col, market_col, mines_col, settings_col, shop_purchases,
@@ -95,3 +98,31 @@ async def claim(uid: int, bid: str) -> dict:
         await badges_col.update_one({"user_id": uid, "id": bid}, {"$set": {"claimed": False}})
         raise ApiError("Could not give the reward. Try again.", 500)
     return {"reward": reward, "balance": await get_balance(uid)}
+
+
+# ── cheap path used by /api/me: read what is already stored, refresh in the background ──
+_last_sync: dict[int, float] = {}
+_tasks: set = set()
+
+
+async def stored_views(uid: int) -> list[dict]:
+    recs = {r["id"]: r async for r in badges_col.find({"user_id": uid})}
+    return [_view(k, t, g, {k: g} if f"{k}_{t}" in recs else {}, recs.get(f"{k}_{t}")) for k, t, g in DEFS]
+
+
+def refresh_later(uid: int, balance: int | None = None) -> None:
+    """Run a full unlock check at most once a minute per user, without making the caller wait."""
+    if time.monotonic() - _last_sync.get(uid, -999) < 60:
+        return
+    if len(_last_sync) > 20000:
+        _last_sync.clear()
+    _last_sync[uid] = time.monotonic()
+
+    async def run():
+        try:
+            await sync(uid, balance)
+        except Exception:
+            pass
+    task = asyncio.get_running_loop().create_task(run())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)

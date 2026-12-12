@@ -9,7 +9,7 @@ from aiohttp import web
 from pymongo.errors import PyMongoError
 
 from . import admin, daily, games, market, profile, shop
-from .deps import (LOGGER, TOKEN, WEBROOT, badges_col, banned_users_col, banners_col, daily_col, is_admin,
+from .deps import (LOGGER, TOKEN, WEBROOT, coins_col, badges_col, banned_users_col, banners_col, daily_col, is_admin,
                    market_col, mines_col, settings_col, shop_items, shop_purchases)
 from .util import ApiError, RateLimiter
 
@@ -72,6 +72,9 @@ async def secure_mw(request: web.Request, handler):
     except Exception:
         LOGGER.exception("[webapp] unhandled error on %s", request.path)
         resp = web.json_response({"error": "Something went wrong.", "code": "server_error"}, status=500)
+    if request.path.startswith("/api/") and isinstance(resp, web.Response) and resp.body and len(resp.body) > 800 \
+            and "Content-Encoding" not in resp.headers:
+        resp.enable_compression()
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Content-Security-Policy"] = CSP
@@ -102,8 +105,67 @@ async def auth_mw(request: web.Request, handler):
     return await handler(request)
 
 
+import asyncio
+import gzip
+import mimetypes
+import re
+
+_STATIC: dict[str, tuple[bytes, bytes, str, str]] = {}      # path -> (raw, gzipped, etag, content-type)
+_CSS_LINK = re.compile(r'(?:<link rel="stylesheet" href="css/[a-z]+\.css">\s*)+')
+
+
+def _pack(raw: bytes, ctype: str):
+    return raw, gzip.compress(raw, 6), '"' + hashlib.md5(raw).hexdigest()[:16] + '"', ctype
+
+
+def _load_static(rel: str):
+    """Read a file from WEBROOT once, keep raw + gzip in memory. None if it isn't a regular file inside WEBROOT."""
+    hit = _STATIC.get(rel)
+    if hit:
+        return hit
+    if rel == "css/all.css":
+        parts = ["base", "themes", "layout", "components", "cards", "views"]
+        raw = "\n".join(open(os.path.join(WEBROOT, "css", p + ".css"), encoding="utf-8").read() for p in parts).encode()
+        _STATIC[rel] = _pack(raw, "text/css")
+        return _STATIC[rel]
+    full = os.path.realpath(os.path.join(WEBROOT, rel))
+    if not full.startswith(os.path.realpath(WEBROOT) + os.sep) or not os.path.isfile(full):
+        return None
+    ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+    if full.endswith(".js"):
+        ctype = "text/javascript"
+    with open(full, "rb") as f:
+        raw = f.read()
+    if rel == "index.html":                      # one CSS request instead of six
+        raw = _CSS_LINK.sub('<link rel="stylesheet" href="css/all.css">\n', raw.decode()).encode()
+    _STATIC[rel] = _pack(raw, ctype)
+    return _STATIC[rel]
+
+
+async def _serve(request: web.Request, rel: str, cache: str) -> web.Response:
+    item = _load_static(rel)
+    if not item:
+        raise web.HTTPNotFound()
+    raw, gz, etag, ctype = item
+    headers = {"ETag": etag, "Cache-Control": cache, "Vary": "Accept-Encoding"}
+    if request.headers.get("If-None-Match") == etag:
+        return web.Response(status=304, headers=headers)
+    cs = "utf-8" if ctype.startswith("text") or "javascript" in ctype else None
+    if "gzip" in request.headers.get("Accept-Encoding", "") and len(raw) > 600:
+        headers["Content-Encoding"] = "gzip"
+        return web.Response(body=gz, content_type=ctype.split(";")[0], charset=cs, headers=headers)
+    return web.Response(body=raw, content_type=ctype.split(";")[0], charset=cs, headers=headers)
+
+
 async def index(request):
-    return web.FileResponse(os.path.join(WEBROOT, "index.html"), headers={"Cache-Control": "no-cache"})
+    return await _serve(request, "index.html", "no-cache")
+
+
+async def static_file(request):
+    rel = request.match_info["sub"] + "/" + request.match_info["path"]
+    if ".." in rel or rel.startswith("/"):
+        raise web.HTTPNotFound()
+    return await _serve(request, rel, "public, max-age=300")
 
 
 async def health(request):
@@ -135,10 +197,7 @@ def build_app() -> web.Application:
         g("/api/admin/listings", admin.api_listings), p("/api/admin/listing/cancel", admin.api_listing_cancel),
         g("/api/admin/log", admin.api_log),
     ])
-    for sub in ("css", "js", "lang", "assets"):
-        path = os.path.join(WEBROOT, sub)
-        if os.path.isdir(path):
-            app.router.add_static(f"/{sub}/", path, follow_symlinks=False)
+    app.router.add_get("/{sub:(css|js|lang|assets)}/{path:.+}", static_file)
     return app
 
 
@@ -150,6 +209,8 @@ async def _indexes():
         (settings_col, "user_id", {"unique": True}),
         (banners_col, "id", {"unique": True}),
         (shop_purchases, "user_id", {}),
+        (coins_col, "user_id", {}),
+        (coins_col, [("coins", -1)], {}),
         (market_col, [("seller_id", 1), ("status", 1)], {}),
         (market_col, [("buyer_id", 1), ("status", 1)], {}),
         (mines_col, "user_id", {"unique": True, "partialFilterExpression": {"status": "active"}}),

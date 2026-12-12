@@ -1,4 +1,5 @@
 """/api/me, settings, own-waifu picker, home feed, leaderboard."""
+import asyncio
 import re
 import time
 
@@ -41,27 +42,33 @@ def _pinned(views: list[dict], ids: list[str]) -> list[dict]:
 async def api_me(request):
     u = request["user"]
     uid = u["id"]
-    sdoc = await settings_col.find_one({"user_id": uid})
-    await settings_col.update_one(
-        {"user_id": uid},
-        {"$set": {"name": clean_str(u.get("first_name"), 64), "username": u.get("username"),
-                  "last_seen": int(time.time())}, "$setOnInsert": {"user_id": uid}}, upsert=True)
+    sdoc, bal, n_chars, d_view, views = await asyncio.gather(
+        settings_col.find_one({"user_id": uid}),
+        get_balance(uid),
+        user_collection.aggregate(
+            [{"$match": {"id": uid}}, {"$project": {"n": {"$size": {"$ifNull": ["$characters", []]}}}}]).to_list(1),
+        daily.get_view(uid),
+        badges.stored_views(uid),
+    )
     sett = _settings_view(sdoc)
-    bal = await get_balance(uid)
-    views, _new = await badges.sync(uid, bal)
-    chars_doc = await user_collection.aggregate(
-        [{"$match": {"id": uid}}, {"$project": {"n": {"$size": {"$ifNull": ["$characters", []]}}}}]).to_list(1)
-    fav = await _owned_cards(uid, sett["favourites"])
+    rank, fav, _ = await asyncio.gather(
+        coins_col.count_documents({"coins": {"$gt": bal}}),
+        _owned_cards(uid, sett["favourites"]),
+        settings_col.update_one(
+            {"user_id": uid},
+            {"$set": {"name": clean_str(u.get("first_name"), 64), "username": u.get("username"),
+                      "last_seen": int(time.time())}, "$setOnInsert": {"user_id": uid}}, upsert=True),
+    )
+    badges.refresh_later(uid, bal)                 # unlock check runs in the background
     return ok({
         "id": uid, "name": u.get("first_name", "Collector"), "username": u.get("username"),
-        "photo": u.get("photo_url"), "balance": bal,
-        "rank": await coins_col.count_documents({"coins": {"$gt": bal}}) + 1,
-        "waifus": chars_doc[0]["n"] if chars_doc else 0,
+        "photo": u.get("photo_url"), "balance": bal, "rank": rank + 1,
+        "waifus": n_chars[0]["n"] if n_chars else 0,
         "admin": request["admin"],
         "bot": (BOT_USERNAME or "").lstrip("@"), "support": (SUPPORT_CHAT or "").lstrip("@"),
         "updates": (UPDATE_CHAT or "").lstrip("@"), "privacy_url": os.getenv("PRIVACY_URL", "").strip(),
         "market_tax": 0.05,
-        "settings": sett, "favourites": fav, "daily": await daily.get_view(uid),
+        "settings": sett, "favourites": fav, "daily": d_view,
         "badges": badges.summary(views), "pinned": _pinned(views, sett["pinned_badges"]),
         "mines": mines_config(),
     })
@@ -153,14 +160,18 @@ async def api_daily_claim(request):
 async def api_home(request):
     from .market import market_item          # local import avoids a cycle
     t = int(time.time())
-    rows = await banners_col.find({"active": True, "$or": [{"expires_at": 0}, {"expires_at": {"$gt": t}},
-                                                            {"expires_at": None}]}).sort("order", 1).to_list(10)
-    banners = [{k: r.get(k, "") for k in ("id", "title", "subtitle", "img", "link", "cta", "accent")} for r in rows]
-    latest = await market_col.find({"status": "ACTIVE"}).sort("created_at", -1).limit(6).to_list(6)
     uid = request["user"]["id"]
-    return ok({"banners": banners, "daily": await daily.get_view(uid),
-               "stats": {"users": await user_collection.estimated_document_count(),
-                         "waifus_total": await collection.estimated_document_count()},
+    rows, latest, d_view, n_users, n_waifus = await asyncio.gather(
+        banners_col.find({"active": True, "$or": [{"expires_at": 0}, {"expires_at": {"$gt": t}},
+                                                   {"expires_at": None}]}).sort("order", 1).to_list(10),
+        market_col.find({"status": "ACTIVE"}).sort("created_at", -1).limit(6).to_list(6),
+        daily.get_view(uid),
+        user_collection.estimated_document_count(),
+        collection.estimated_document_count(),
+    )
+    banners = [{k: r.get(k, "") for k in ("id", "title", "subtitle", "img", "link", "cta", "accent")} for r in rows]
+    return ok({"banners": banners, "daily": d_view,
+               "stats": {"users": n_users, "waifus_total": n_waifus},
                "latest_market": [market_item(r, uid) for r in latest]})
 
 
