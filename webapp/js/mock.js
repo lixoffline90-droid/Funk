@@ -1,0 +1,228 @@
+// In-memory fake backend for ?demo=1 (and for opening the page outside Telegram).
+// Implements every endpoint of API_CONTRACT.md so the whole UI is clickable offline.
+import { ApiError } from './api.js';
+
+const params = new URLSearchParams(location.search);
+const IS_ADMIN = params.get('admin') === '1';
+const TIERS = ['common', 'rare', 'epic', 'legendary', 'mythic', 'event'];
+const RAR = { common: '⚪ Common', rare: '🟣 Rare', epic: '🪼 Exotic', legendary: '🟡 Legendary', mythic: '🔮 Mythical', event: '🪔 Diwali edition' };
+const COL = { common: ['#8fa8a0', '#3d5650'], rare: ['#4aa3ff', '#1d3f7a'], epic: ['#c46bff', '#4a1d8a'], legendary: ['#ffc83d', '#8a4b00'], mythic: ['#ff4fa3', '#3a1d8a'], event: ['#42e6b0', '#0b4f7a'] };
+const NAMES = ['Sakura Mochi', 'Yuki Frost', 'Rin Ember', 'Mio Tide', 'Luna Veil', 'Aoi Sky', 'Hana Bloom', 'Kira Star', 'Nami Wave', 'Emi Dawn', 'Rei Ash', 'Sora Wind', 'Miku Echo', 'Asuka Flame', 'Chiyo Moon', 'Haru Petal', 'Ayame Mist', 'Tsubaki Red', 'Kaede Leaf', 'Shiori Ink', 'Noa Prism', 'Riko Spark', 'Mei Lantern', 'Yuna Pearl', 'Akane Dusk', 'Koharu Snow', 'Nozomi Glow', 'Tomoe Blade', 'Sayo Violet', 'Hikari Gold', 'Ren Shadow', 'Mitsuki Rose', 'Fuyu Frost', 'Natsu Sun', 'Kasumi Fog', 'Reina Crown', 'Ibuki Storm', 'Madoka Pink', 'Shizuku Rain', 'Himari Bee', 'Ouka Bloom', 'Suzu Bell', 'Yume Dream', 'Kanna Drake', 'Tama Cat', 'Ruri Azure', 'Sumire Lily', 'Hotaru Light'];
+const ANIME = ['Spring Tales', 'Winter Bloom', 'Ashfall', 'Blue Harbor', 'Night Letters', 'Cloud Atlas Club', 'Stargazers', 'Moon Garden'];
+const mkImg = (name, tier) => {
+  const [a, b] = COL[tier], i = (name || '?')[0];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="300" height="430" fill="url(#g)"/><circle cx="230" cy="80" r="70" fill="#fff" opacity=".12"/><circle cx="150" cy="170" r="52" fill="#fff" opacity=".28"/><path d="M60 430c0-90 40-140 90-140s90 50 90 140z" fill="#fff" opacity=".24"/><text x="150" y="190" font-family="sans-serif" font-size="62" font-weight="700" fill="#fff" text-anchor="middle" opacity=".9">${i}</text><g fill="#fff" opacity=".6"><circle cx="40" cy="300" r="3"/><circle cx="260" cy="250" r="4"/><circle cx="90" cy="60" r="2.500"/></g></svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+};
+const CARDS = NAMES.map((name, i) => {
+  const tier = i % 11 === 0 ? 'mythic' : i % 7 === 0 ? 'legendary' : i % 5 === 0 ? 'event' : i % 4 === 0 ? 'epic' : i % 3 === 0 ? 'rare' : 'common';
+  return { id: String(100 + i), name, anime: ANIME[i % ANIME.length], rarity: RAR[tier], tier, img: mkImg(name, tier) };
+});
+const card = id => CARDS.find(c => c.id === String(id));
+
+const ME = { id: 1001, name: 'Aiko', username: 'aiko_demo' };
+const st = {
+  balance: 12500,
+  owned: new Map([['100', 1], ['103', 2], ['107', 1], ['105', 1], ['111', 1], ['114', 1], ['116', 1], ['120', 1], ['121', 1], ['125', 1], ['128', 1], ['131', 1], ['104', 1], ['102', 1]]),
+  settings: { theme: 'auto', lang: 'en', fx: 'full', favourites: ['107', '121'], pinned_badges: ['collect_10'] },
+  daily: { streak: 2, best: 5, claimedToday: false, total: 9 },
+  unlocked: new Map(), claimed: new Set(),
+  sold: 1, bought: 2, shopBuys: 1, minesWins: 0,
+  shop: new Map(CARDS.slice(24, 50).map((c, i) => [c.id, 150 + i * 70])),
+  listings: CARDS.slice(8, 20).filter(c => !['103', '107', '105', '111', '114', '116'].includes(c.id)).map((c, i) => ({
+    listing_id: 'MKT' + (1000 + i), card: c, price: 300 + i * 130, seller: { id: 2000 + i, name: ['Sora', 'Mika', 'Daichi', 'Lena'][i % 4] }, mine: false, created_at: Math.floor(Date.now() / 1000) - 600 * (i + 1),
+  })),
+  history: [{ type: 'sold', card: CARDS[12], price: 800, net: 760, ts: Math.floor(Date.now() / 1000) - 86400 }, { type: 'bought', card: CARDS[3], price: 450, net: 0, ts: Math.floor(Date.now() / 1000) - 3 * 86400 }],
+  banners: [
+    { id: 'b1', title: 'Diwali Festival', subtitle: 'Event waifus drop in the shop all week', img: '', link: 'tab:shop', cta: 'Open shop', accent: '#e4572e', active: true, order: 1, expires_at: 0 },
+    { id: 'b2', title: 'Market tax is only 5%', subtitle: 'Sell your duplicates to other collectors', img: '', link: 'tab:market', cta: 'Sell now', accent: '#6d4bd8', active: true, order: 2, expires_at: 0 },
+    { id: 'b3', title: 'Try Mines', subtitle: 'Pick tiles, grow your multiplier', img: '', link: 'tab:games', cta: 'Play', accent: '#0f8b8d', active: true, order: 3, expires_at: 0 },
+  ],
+  banned: new Set(), log: [],
+};
+const now = () => Math.floor(Date.now() / 1000);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const bad = (msg, code, status = 400) => { throw new ApiError(msg, code, status); };
+const addLog = (action, detail) => st.log.unshift({ ts: now(), admin_id: ME.id, admin_name: ME.name, action, detail });
+
+/* ---------- badges ---------- */
+const KIND_ICON = { collect: '🎴', streak: '🔥', daily_total: '📅', wealth: '💰', market_sell: '🏷️', market_buy: '🛒', shop_buy: '🛍️', mines_win: '💎', tier_variety: '🌈', favourite: '❤️' };
+const GOALS = { collect: [1, 10, 50, 100], streak: [3, 7, 30, 100], daily_total: [7, 30, 100], wealth: [10000, 100000, 1000000], market_sell: [1, 10, 50], market_buy: [1, 10, 50], shop_buy: [1, 5, 25], mines_win: [1, 10, 50], tier_variety: [3, 5, 6], favourite: [1, 3] };
+const BT = ['bronze', 'silver', 'gold', 'diamond'], REW = { bronze: 100, silver: 500, gold: 2500, diamond: 10000 };
+const progress = k => ({
+  collect: [...st.owned.values()].reduce((a, b) => a + b, 0), streak: st.daily.best, daily_total: st.daily.total, wealth: st.balance,
+  market_sell: st.sold, market_buy: st.bought, shop_buy: st.shopBuys, mines_win: st.minesWins,
+  tier_variety: new Set([...st.owned.keys()].map(i => card(i).tier)).size, favourite: st.settings.favourites.length,
+}[k]);
+function badges() {
+  const out = [];
+  for (const [kind, goals] of Object.entries(GOALS)) {
+    goals.forEach((goal, gi) => {
+      const tier = BT[Math.min(3, gi + (4 - goals.length))], id = `${kind}_${goal}`, p = progress(kind), unlocked = p >= goal;
+      if (unlocked && !st.unlocked.has(id)) st.unlocked.set(id, now());
+      out.push({ id, kind, tier, icon: KIND_ICON[kind], goal, progress: p, unlocked, unlocked_at: st.unlocked.get(id) || 0, reward: REW[tier], claimed: st.claimed.has(id), claimable: unlocked && !st.claimed.has(id) });
+    });
+  }
+  return out;
+}
+const badgeSummary = () => { const b = badges(); return { unlocked: b.filter(x => x.unlocked).length, total: b.length, claimable: b.filter(x => x.claimable).length }; };
+
+/* ---------- helpers ---------- */
+const REWARDS = [200, 250, 300, 350, 400, 500, 1000];
+function daily() {
+  const d = st.daily, idx = d.streak % 7;
+  return { streak: d.streak, best: d.best, can_claim: !d.claimedToday, claimed_today: d.claimedToday, rewards: REWARDS, day_index: idx, next_reward: REWARDS[idx] + (idx === 6 ? 500 : 0), seconds_to_reset: 86400 - (now() % 86400), total_claims: d.total };
+}
+const favCards = () => st.settings.favourites.filter(i => st.owned.has(i)).map(card);
+const pinned = () => { const b = badges(); return st.settings.pinned_badges.map(id => b.find(x => x.id === id)).filter(x => x && x.unlocked); };
+const listedIds = () => new Set(st.listings.filter(l => l.mine).map(l => l.card.id));
+const page = (arr, p, n = 20) => ({ items: arr.slice((p - 1) * n, p * n), page: p, pages: Math.max(1, Math.ceil(arr.length / n)), total: arr.length });
+const rank = () => 1 + LB_COINS().filter(u => u.score > st.balance).length;
+const FAKE = [['Sora', 98000, 80, 41], ['Mika', 72000, 120, 22], ['Daichi', 51000, 33, 12], ['Lena', 33000, 64, 9], ['Yuto', 21000, 18, 6], ['Hina', 17500, 55, 30], ['Ken', 9000, 12, 3], ['Maya', 6400, 9, 4]];
+const LB_COINS = () => FAKE.map(f => ({ name: f[0], score: f[1] }));
+function me() {
+  return {
+    id: ME.id, name: ME.name, username: ME.username, photo: null, balance: st.balance, rank: rank(), waifus: [...st.owned.values()].reduce((a, b) => a + b, 0),
+    admin: IS_ADMIN, bot: 'WaifuCatcherBot', support: 'WaifuCatcherSupport', updates: 'WaifuCatcherNews', privacy_url: '', market_tax: 0.05,
+    settings: { ...st.settings }, favourites: favCards(), daily: daily(), badges: badgeSummary(), pinned: pinned(),
+    mines: { min: 10, max: 100000, grid: 25, modes: [{ id: 'easy', mines: 3, first: 1.1 }, { id: 'medium', mines: 5, first: 1.21 }, { id: 'hard', mines: 10, first: 1.62 }] },
+  };
+}
+const mItem = l => ({ listing_id: l.listing_id, card: l.card, price: l.price, seller: l.seller, mine: !!l.mine, created_at: l.created_at });
+const admin = () => { if (!IS_ADMIN) bad('Forbidden', 'forbidden', 403); };
+
+/* ---------- mines (same maths as the real backend) ---------- */
+const MODES = { easy: 3, medium: 5, hard: 10 };
+let mg = null;
+const mult = (m, k) => { if (k <= 0) return 1; let x = 1; for (let i = 0; i < k; i++) x *= (25 - i) / (25 - m - i); return x * 0.97; };
+const mview = (g, rev) => { const k = g.revealed.length; const v = { mode: g.mode, mines_count: g.mc, bet: g.bet, status: g.status, revealed: g.revealed.slice(), mult: +mult(g.mc, k).toFixed(4), cash: k ? Math.floor(g.bet * mult(g.mc, k)) : 0, next_mult: k < 25 - g.mc ? +mult(g.mc, k + 1).toFixed(4) : null }; if (rev) v.mines = g.mines; return v; };
+
+/* ---------- router ---------- */
+export async function handle(path, body) {
+  await wait(60);
+  const u = new URL(path, location.origin), p = u.pathname, q = u.searchParams, B = body || {};
+  const pg = +(q.get('page') || 1), qs = (q.get('q') || '').toLowerCase();
+
+  if (p === '/api/me') return me();
+  if (p === '/api/settings') {
+    const s = st.settings;
+    if (B.theme) { if (!['auto', 'sage', 'sakura', 'midnight', 'neon', 'sunset', 'amoled'].includes(B.theme)) bad('Invalid theme', 'invalid'); s.theme = B.theme; }
+    if (B.lang) { if (!['en', 'hi', 'uz', 'ru', 'es', 'id', 'tr'].includes(B.lang)) bad('Invalid language', 'invalid'); s.lang = B.lang; }
+    if (B.fx) s.fx = B.fx === 'lite' ? 'lite' : 'full';
+    if (B.favourites) s.favourites = B.favourites.map(String).filter(i => st.owned.has(i)).slice(0, 3);
+    if (B.pinned_badges) s.pinned_badges = B.pinned_badges.slice(0, 3);
+    return { settings: { ...s }, favourites: favCards(), pinned: pinned() };
+  }
+  if (p === '/api/mywaifus') {
+    const L = listedIds();
+    const arr = [...st.owned.entries()].map(([id, qty]) => ({ ...card(id), qty, listed: L.has(id) })).filter(c => !qs || (c.name + c.anime).toLowerCase().includes(qs));
+    return page(arr, pg);
+  }
+  if (p === '/api/home') return { banners: st.banners.filter(b => b.active).sort((a, b) => a.order - b.order), daily: daily(), stats: { users: 1284, waifus_total: 3920 }, latest_market: st.listings.filter(l => !l.mine).slice(0, 6).map(mItem) };
+  if (p === '/api/daily/claim') {
+    const d = st.daily; if (d.claimedToday) bad('Already claimed today.', 'already_claimed', 409);
+    const idx = d.streak % 7, bonus = idx === 6 ? 500 : 0, before = new Set(badges().filter(b => b.unlocked).map(b => b.id));
+    d.streak++; d.best = Math.max(d.best, d.streak); d.total++; d.claimedToday = true;
+    st.balance += REWARDS[idx] + bonus;
+    return { reward: REWARDS[idx], bonus, streak: d.streak, balance: st.balance, daily: daily(), new_badges: badges().filter(b => b.unlocked && !before.has(b.id)) };
+  }
+  if (p === '/api/badges') { const b = badges(); return { badges: b, ...badgeSummary() }; }
+  if (p === '/api/badges/claim') {
+    const b = badges().find(x => x.id === B.id); if (!b || !b.claimable) bad('Nothing to claim.', 'not_claimable', 409);
+    st.claimed.add(b.id); st.balance += b.reward; return { reward: b.reward, balance: st.balance };
+  }
+  if (p === '/api/shop') {
+    const arr = [...st.shop.entries()].map(([id, price]) => ({ ...card(id), price, owned: st.owned.has(id) })).filter(c => !qs || (c.name + c.anime).toLowerCase().includes(qs));
+    return page(arr, pg);
+  }
+  if (p === '/api/shop/buy') {
+    const price = st.shop.get(String(B.id)); if (price == null) bad('This waifu is no longer in the shop.', 'not_found', 404);
+    if (st.owned.has(String(B.id))) bad('You already own this waifu.', 'already_owned', 409);
+    if (st.balance < price) bad('Not enough Edollers.', 'insufficient_funds', 402);
+    st.balance -= price; st.owned.set(String(B.id), 1); st.shopBuys++; return { balance: st.balance, id: String(B.id) };
+  }
+  if (p === '/api/market') {
+    let arr = st.listings.filter(l => (!qs || (l.card.name + l.card.anime).toLowerCase().includes(qs)) && (!q.get('tier') || l.card.tier === q.get('tier')));
+    const s = q.get('sort') || 'new';
+    arr = arr.slice().sort((a, b) => s === 'price_asc' ? a.price - b.price : s === 'price_desc' ? b.price - a.price : b.created_at - a.created_at);
+    const r = page(arr, pg); r.items = r.items.map(mItem); r.tax_rate = 0.05; return r;
+  }
+  if (p === '/api/market/mine') return { active: st.listings.filter(l => l.mine).map(mItem), history: st.history };
+  if (p === '/api/market/sell') {
+    const id = String(B.waifu_id), price = Math.floor(Number(B.price));
+    if (!st.owned.has(id)) bad('You do not own this waifu.', 'not_owned', 404);
+    if (listedIds().has(id)) bad('Already listed.', 'already_listed', 409);
+    if (!(price >= 1 && price <= 10000000)) bad('Price must be between 1 and 10,000,000.', 'invalid_price');
+    const l = { listing_id: 'MKT' + Math.floor(1000 + Math.random() * 8999), card: card(id), price, seller: { id: ME.id, name: ME.name }, mine: true, created_at: now() };
+    st.listings.unshift(l); const tax = Math.round(price * 0.05); return { listing: mItem(l), tax, net: price - tax };
+  }
+  if (p === '/api/market/buy') {
+    const i = st.listings.findIndex(l => l.listing_id === B.listing_id); if (i < 0) bad('Listing no longer available.', 'not_found', 404);
+    const l = st.listings[i]; if (l.mine) bad("You can't buy your own listing.", 'own_listing', 409);
+    if (st.balance < l.price) bad('Not enough Edollers.', 'insufficient_funds', 402);
+    st.balance -= l.price; st.owned.set(l.card.id, (st.owned.get(l.card.id) || 0) + 1); st.listings.splice(i, 1); st.bought++;
+    st.history.unshift({ type: 'bought', card: l.card, price: l.price, net: 0, ts: now() }); return { balance: st.balance, card: l.card };
+  }
+  if (p === '/api/market/cancel') {
+    const i = st.listings.findIndex(l => l.listing_id === B.listing_id && l.mine); if (i < 0) bad('Listing not found.', 'not_found', 404);
+    st.listings.splice(i, 1); return { ok: true };
+  }
+  if (p === '/api/leaderboard') {
+    const k = q.get('kind') || 'coins', idx = k === 'coins' ? 1 : k === 'waifus' ? 2 : 3;
+    const mine = k === 'coins' ? st.balance : k === 'waifus' ? [...st.owned.values()].reduce((a, b) => a + b, 0) : st.daily.best;
+    const rows = FAKE.map(f => ({ name: f[0], score: f[idx], me: false })); rows.push({ name: ME.name, score: mine, me: true });
+    rows.sort((a, b) => b.score - a.score); const rk = rows.findIndex(r => r.me) + 1;
+    return { kind: k, top: rows.slice(0, 20), me: { rank: rk, score: mine } };
+  }
+  /* mines */
+  if (p === '/api/mines/state') return { game: mg && mg.status === 'active' ? mview(mg) : null };
+  if (p === '/api/mines/start') {
+    if (mg && mg.status === 'active') bad('You already have a game in progress.', 'game_active', 409);
+    if (!MODES[B.mode]) bad('Choose a difficulty.', 'invalid');
+    const bet = Math.floor(B.bet); if (!(bet >= 10 && bet <= 100000)) bad('Bet must be between 10 and 100,000.', 'invalid');
+    if (st.balance < bet) bad('Not enough Edollers.', 'insufficient_funds', 402);
+    st.balance -= bet; const all = [...Array(25).keys()].sort(() => Math.random() - .5);
+    mg = { mode: B.mode, mc: MODES[B.mode], bet, mines: all.slice(0, MODES[B.mode]), revealed: [], status: 'active' };
+    return { game: mview(mg), balance: st.balance };
+  }
+  if (p === '/api/mines/reveal') {
+    const g = mg; if (!g || g.status !== 'active') bad('No active game.', 'no_game', 404);
+    if (g.revealed.includes(B.tile)) bad('Tile already opened.', 'invalid', 409);
+    if (g.mines.includes(B.tile)) { g.status = 'lost'; return { boom: true, tile: B.tile, game: mview(g, true), balance: st.balance }; }
+    g.revealed.push(B.tile);
+    if (g.revealed.length === 25 - g.mc) { const pay = Math.floor(g.bet * mult(g.mc, g.revealed.length)); g.status = 'cashed'; st.balance += pay; st.minesWins++; return { boom: false, cleared: true, payout: pay, tile: B.tile, game: mview(g, true), balance: st.balance }; }
+    return { boom: false, tile: B.tile, game: mview(g) };
+  }
+  if (p === '/api/mines/cashout') {
+    const g = mg; if (!g || g.status !== 'active') bad('No active game.', 'no_game', 404);
+    if (!g.revealed.length) bad('Open at least one tile first.', 'invalid');
+    const pay = Math.floor(g.bet * mult(g.mc, g.revealed.length)); g.status = 'cashed'; st.balance += pay; st.minesWins++;
+    return { payout: pay, game: mview(g, true), balance: st.balance };
+  }
+  /* admin */
+  if (p.startsWith('/api/admin/')) {
+    admin();
+    if (p === '/api/admin/stats') return { users: 1284, groups: 96, characters: CARDS.length, banned_users: st.banned.size, banned_groups: 2, coins_total: 8450200, listings_active: st.listings.length, sales_total: 412, sales_volume: 288400, claims_today: 87, shop_items: st.shop.size, banners: st.banners.length };
+    if (p === '/api/admin/catalog') { if (qs.length < 2) return { items: [] }; return { items: CARDS.filter(c => (c.name + c.anime + c.id).toLowerCase().includes(qs)).slice(0, 12).map(c => ({ ...c, in_shop: st.shop.has(c.id), price: st.shop.get(c.id) || null })) }; }
+    if (p === '/api/admin/shop/add') { if (!card(B.id)) bad('Waifu not found.', 'not_found', 404); st.shop.set(String(B.id), Math.floor(B.price)); addLog('shop_add', `#${B.id} @ ${B.price}`); return { ok: true }; }
+    if (p === '/api/admin/shop/remove') { st.shop.delete(String(B.id)); addLog('shop_remove', `#${B.id}`); return { ok: true }; }
+    if (p === '/api/admin/banners') return { items: st.banners.slice().sort((a, b) => a.order - b.order) };
+    if (p === '/api/admin/banners/save') {
+      const b = { ...B }; if (!b.id) { b.id = 'b' + Math.floor(Math.random() * 1e6); st.banners.push(b); } else { const i = st.banners.findIndex(x => x.id === b.id); if (i >= 0) st.banners[i] = b; }
+      addLog('banner_save', b.title); return { ok: true, id: b.id };
+    }
+    if (p === '/api/admin/banners/delete') { st.banners = st.banners.filter(b => b.id !== B.id); addLog('banner_delete', B.id); return { ok: true }; }
+    if (p === '/api/admin/user') {
+      const s = (q.get('q') || '').replace('@', '').toLowerCase();
+      if (s === '1001' || s === ME.username) return { id: ME.id, name: ME.name, username: ME.username, balance: st.balance, waifus: st.owned.size, banned: st.banned.has(1001), streak: st.daily.streak, listings: st.listings.filter(l => l.mine).length };
+      if (s === '2000' || s === 'sora') return { id: 2000, name: 'Sora', username: 'sora', balance: 98000, waifus: 80, banned: st.banned.has(2000), streak: 41, listings: 1 };
+      bad('User not found.', 'not_found', 404);
+    }
+    if (p === '/api/admin/user/coins') { if (+B.id === ME.id) st.balance = Math.max(0, st.balance + B.amount); addLog('coins', `${B.id} ${B.amount > 0 ? '+' : ''}${B.amount}`); return { balance: +B.id === ME.id ? st.balance : 98000 + B.amount }; }
+    if (p === '/api/admin/user/ban') { B.ban ? st.banned.add(+B.id) : st.banned.delete(+B.id); addLog(B.ban ? 'ban' : 'unban', String(B.id)); return { ok: true, banned: !!B.ban }; }
+    if (p === '/api/admin/listings') { const r = page(st.listings, pg); r.items = r.items.map(l => ({ ...mItem(l), seller_id: l.seller.id })); return r; }
+    if (p === '/api/admin/listing/cancel') { st.listings = st.listings.filter(l => l.listing_id !== B.listing_id); addLog('listing_cancel', B.listing_id); return { ok: true }; }
+    if (p === '/api/admin/log') return { items: st.log.length ? st.log.slice(0, 50) : [{ ts: now() - 3600, admin_id: ME.id, admin_name: ME.name, action: 'banner_save', detail: 'Diwali Festival' }] };
+  }
+  bad('Not found', 'not_found', 404);
+}
