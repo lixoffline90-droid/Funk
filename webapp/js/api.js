@@ -14,6 +14,15 @@ export async function api(path, body) {
     const m = await import('./mock.js');
     return m.handle(path, body);
   }
+  const early = body === undefined && window.__early && window.__early[path];
+  if (early) {                                   // answer already in flight (started by early.js)
+    delete window.__early[path];
+    try {
+      const e = await early;
+      if (e.ok) return e.j;
+      throw new ApiError(e.j.error || ('Error ' + e.status), e.j.code || (e.status === 429 ? 'rate_limited' : 'error'), e.status, e.j);
+    } catch (err) { if (err instanceof ApiError) throw err; /* network hiccup: fall through to a normal fetch */ }
+  }
   let r;
   try {
     r = await fetch(path, {

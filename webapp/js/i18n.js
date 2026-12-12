@@ -17,8 +17,12 @@ export function pickLang(code) {
 }
 export async function loadLang(code) {
   code = pickLang(code) || 'en';
-  if (!fallback) fallback = (await import('../lang/en.js')).default;
-  dict = code === 'en' ? fallback : (await import(`../lang/${code}.js`)).default;
+  const [fb, d] = await Promise.all([
+    fallback ? fallback : import('../lang/en.js').then(m => m.default),
+    code === 'en' ? null : import(`../lang/${code}.js`).then(m => m.default),
+  ]);
+  fallback = fb;
+  dict = d || fb;
   cur = code;
   locale = LANGS.find(l => l.code === code).locale;
   document.documentElement.lang = code;
