@@ -213,3 +213,16 @@ async def test_leaderboard(cli):
         s, d = await get(cli, f"/api/leaderboard?kind={k}"); assert s == 200 and "rank" in d["me"], k
     assert (await get(cli, "/api/leaderboard?kind=zzz"))[0] == 400
     s, d = await get(cli, "/api/leaderboard?kind=coins"); assert d["top"][0]["name"] == "Bob"
+
+
+async def test_static_gzip_and_cache(cli):
+    r = await cli.get("/", headers={"Accept-Encoding": "gzip"})
+    html = (await r.read()).decode() if False else await r.text()
+    assert r.headers.get("Content-Encoding") == "gzip" and html.count('rel="stylesheet" href="css/') == 1 and "css/all.css" in html
+    r = await cli.get("/css/all.css", headers={"Accept-Encoding": "gzip"})
+    assert r.status == 200 and r.headers["Content-Type"].startswith("text/css") and "max-age" in r.headers["Cache-Control"]
+    etag = r.headers["ETag"]
+    r = await cli.get("/css/all.css", headers={"If-None-Match": etag}); assert r.status == 304
+    r = await cli.get("/js/main.js"); assert r.headers["Content-Type"].startswith("text/javascript")
+    assert (await cli.get("/js/nope.js")).status == 404
+    assert (await cli.get("/lang/..%2f..%2fREADME.md")).status in (400, 404)
