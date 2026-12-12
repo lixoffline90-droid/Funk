@@ -10,6 +10,7 @@ Waifu Hub Mini App backend (command: /shop).
 Env:
     WEBAPP_URL       public https URL of this server (used by the /shop button)
     PORT             port to listen on (Heroku sets this automatically)
+    WEBAPP_SHORT_NAME  short name of the Mini App made with BotFather /newapp (enables /shop in groups)
     SHOP_IMAGE_URL   image shown with the /shop message (optional)
     SHOP_MAX_PRICE   highest price an admin can set (default 10,000,000)
 """
@@ -316,17 +317,30 @@ async def start_webapp() -> None:
 SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "").strip()
 
 
+# Short name of the Mini App you create in @BotFather with /newapp (for example: shop).
+# It makes a direct link (t.me/<bot>/<short_name>) that also works inside groups.
+SHOP_SHORT_NAME = os.getenv("WEBAPP_SHORT_NAME", "").strip().strip("/")
+
+
+def _direct_link():
+    uname = (BOT_USERNAME or "").lstrip("@")
+    return f"https://t.me/{uname}/{SHOP_SHORT_NAME}" if uname and SHOP_SHORT_NAME else None
+
+
 async def shop_cmd(update: Update, context: CallbackContext) -> None:
     msg = update.effective_message
     if not WEBAPP_URL:
         await msg.reply_text("The Mini App is not configured yet (WEBAPP_URL is missing).")
         return
+    text = ("<b>Waifu Shop</b>\n"
+            "Browse characters, spend your Edollers and check the leaderboard.")
+    link = _direct_link()
     if update.effective_chat.type == "private":
         btn = InlineKeyboardButton("Open Shop", web_app=WebAppInfo(url=WEBAPP_URL))
-        text = ("<b>Waifu Shop</b>\n"
-                "Browse characters, spend your Edollers and check the leaderboard.")
+    elif link:
+        btn = InlineKeyboardButton("Open Shop", url=link)  # opens inside the group
     else:
-        btn = InlineKeyboardButton("Open in bot", url=f"https://t.me/{BOT_USERNAME}?start=shop")
+        btn = InlineKeyboardButton("Open in bot", url=f"https://t.me/{(BOT_USERNAME or '').lstrip('@')}?start=shop")
         text = "<b>Waifu Shop</b>\nThe shop opens in a private chat with the bot."
     kb = InlineKeyboardMarkup([[btn]])
 
