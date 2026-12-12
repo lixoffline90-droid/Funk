@@ -189,6 +189,32 @@ button.mt:active{transform:scale(.92)}
 .doc h4{margin:18px 0 6px;font-size:15px}.doc p,.doc li{color:var(--mute);font-size:14px;margin:0 0 8px}.doc ul{padding-left:18px;margin:0}
 .doc{max-height:58vh;overflow:auto}
 
+
+/* rewards + admin */
+.dly{margin-top:12px}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
+.dh b{display:block;font-size:17px}.dh span{color:var(--mute);font-size:13px}
+.dots{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.dd{display:flex;flex-direction:column;align-items:center;gap:4px}
+.dd i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:600;background:var(--bg);color:var(--mute);border:1.5px solid var(--line);transition:background .3s}
+.dd small{font-size:11px;color:var(--mute)}
+.dd.done i{background:var(--deep);color:var(--on-deep);border-color:transparent}
+.dd.now i{background:var(--lime);color:var(--tile-ink);border-color:var(--deep)}
+.card.rdm{margin-top:12px;padding:2px 20px}
+.astats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.as{border-radius:18px;padding:14px 16px;color:var(--tile-ink)}
+.as small{display:block;font-size:12px;opacity:.75}.as b{font-size:22px;letter-spacing:-.02em}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.codebox{font-size:26px;font-weight:700;text-align:center;padding:18px;border-radius:20px;background:var(--surface);border:1px dashed var(--line);margin:8px 0 14px;user-select:all;word-break:break-all}
+.badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--mint);color:var(--tile-ink);margin-left:8px;letter-spacing:0;font-family:Inter,system-ui,sans-serif}
+.badge.w{background:var(--lilac)}.badge.b{background:var(--bad)}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.kv div{background:var(--bg);border-radius:14px;padding:10px 12px}.kv small{display:block;color:var(--mute);font-size:12px}.kv b{font-size:15px}
+.lrow{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lrow:last-child{border:0}.lrow span{color:var(--mute)}
+.sec{display:flex;justify-content:space-between;align-items:center}
+.sec button{text-transform:none;letter-spacing:0;font-weight:600;color:var(--ink);font-size:14px}
+
 /* skeleton / empty */
 .sk{border-radius:var(--r);background:linear-gradient(90deg,var(--surface),var(--line),var(--surface));background-size:200% 100%;animation:sh 1.3s infinite linear;aspect-ratio:4/5}
 @keyframes sh{to{background-position:-200% 0}}
@@ -237,6 +263,7 @@ button.mt:active{transform:scale(.92)}
   <section id="games" class="view"></section>
   <section id="top" class="view"></section>
   <section id="set" class="view"></section>
+  <section id="admin" class="view"></section>
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -249,6 +276,7 @@ var INIT=(tg&&tg.initData)||"";
 var DEMO=!INIT;
 var S={me:{name:"",balance:0,waifus:0,rank:0,admin:false,mines:null},items:[],page:1,pages:1,q:"",lb:"coins",shopLoaded:false,cat:[],pick:null};
 var G={screen:"list"};
+S.daily=null;
 var MN={mode:"easy",bet:100,game:null,last:null,boom:null,result:null,busy:false};
 var P={theme:"auto",haptics:true,calm:false};
 var TILES=["sky","lime","lilac","peach","mint"];
@@ -275,7 +303,8 @@ var IC={
  spark:'<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
  chev:'<path d="M9 6l6 6-6 6"/>',
  back:'<path d="M15 6l-6 6 6 6"/>',
- check:'<path d="M5 12l5 5 9-10"/>'
+ check:'<path d="M5 12l5 5 9-10"/>',
+ gift:'<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-3 0-5-1-5-3s3-2 5 3c2-5 5-5 5-3s-2 3-5 3"/>'
 };
 function ic(n,sz){sz=sz||22;return '<svg viewBox="0 0 24 24" width="'+sz+'" height="'+sz+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>'}
 var GEM='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h10l5 6-10 12L2 9z" opacity=".95"/><path d="M2 9h20M9 3l-2 6 5 12 5-12-2-6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2" stroke-linejoin="round"/></svg>';
@@ -317,6 +346,8 @@ var DM={bal:5000,owned:{},mg:null,items:[
  {id:"6",name:"Aoi Sky",anime:"Cloud Atlas Club",rarity:"⚪ Common",img:"",price:250}],
  cat:[{id:"7",name:"Hana Bloom",anime:"Spring Tales",rarity:"💮 Rare"},{id:"8",name:"Kira Star",anime:"Stargazers",rarity:"👑 Legendary"}]};
 var DMODES={easy:3,medium:5,hard:10};
+DM.dl={streak:2,claimed:false};DM.ub=1200;DM.ban=false;DM.codes=[{code:"WELCOME",kind:"coins",label:"$250",used:3,max:0,at:0},{code:"WAIFU1",kind:"waifu",label:"Demo Waifu",used:1,max:5,at:0}];
+function dstate(){var d=DM.dl,rw=[];for(var i=0;i<7;i++)rw.push(100+25*i);return{claimed:d.claimed,streak:d.streak,done:d.claimed?((d.streak-1)%7)+1:d.streak%7,rewards:rw,next_reward:d.claimed?null:100+25*(d.streak%7)}}
 function dmult(m,k){if(k<=0)return 1;var x=1;for(var i=0;i<k;i++)x*=(25-i)/(25-m-i);return x*0.97}
 function dview(g,rev){var k=g.revealed.length,v={mode:g.mode,mines_count:g.mc,bet:g.bet,status:g.status,revealed:g.revealed.slice(),mult:+dmult(g.mc,k).toFixed(4),cash:k?Math.floor(g.bet*dmult(g.mc,k)):0,next_mult:k<25-g.mc?+dmult(g.mc,k+1).toFixed(4):null};if(rev)v.mines=g.mines;return v}
 function demo(p,b){
@@ -332,6 +363,17 @@ function demo(p,b){
     else if(u==="/api/shop/add"){var ex=find(b.id);if(ex)ex.price=b.price;else{var s=DM.cat.filter(function(x){return x.id===b.id})[0];DM.items.unshift(Object.assign({},s,{img:"",price:b.price}))}res({ok:true})}
     else if(u==="/api/shop/remove"){DM.items=DM.items.filter(function(x){return x.id!==b.id});res({ok:true})}
     else if(u==="/api/leaderboard"){res({top:[{name:"Akira",score:4820},{name:"Mika",score:3975},{name:"Ren",score:3310},{name:"Demo",score:DM.bal,me:true},{name:"Sora",score:740}]})}
+    else if(u==="/api/daily"){res(dstate())}
+    else if(u==="/api/daily/claim"){if(DM.dl.claimed)return rej(new Error("You already claimed today. Come back tomorrow."));var rw=100+25*(DM.dl.streak%7);DM.dl.streak++;DM.dl.claimed=true;DM.bal+=rw;res({reward:rw,balance:DM.bal,state:dstate()})}
+    else if(u==="/api/redeem"){var cd=String(b.code).toUpperCase();if(cd==="WELCOME"){DM.bal+=250;res({kind:"coins",amount:250,balance:DM.bal})}else if(cd==="WAIFU1"){res({kind:"waifu",id:"9",name:"Demo Waifu",anime:"Sample Series",rarity:"Epic",img:"",balance:DM.bal})}else rej(new Error("Invalid or expired code."))}
+    else if(u==="/api/admin/stats"){res({users:1284,groups:96,characters:540,circulation:2480500,shop:DM.items.length,codes:DM.codes.length,banned:3,live_games:2})}
+    else if(u==="/api/admin/user"){if(q.replace("@","")==="nobody")rej(new Error("User not found."));else res({id:7001,name:"Mika",username:"mika_u",balance:DM.ub,waifus:42,banned:DM.ban,protected:false})}
+    else if(u==="/api/admin/coins"){if(DM.ub+b.amount<0)rej(new Error("The user doesn't have that many Edollers."));else{DM.ub+=b.amount;res({balance:DM.ub})}}
+    else if(u==="/api/admin/ban"){DM.ban=!!b.banned;res({banned:DM.ban})}
+    else if(u==="/api/admin/codes"){res({codes:DM.codes})}
+    else if(u==="/api/admin/codes/create"){var nc="DEMO"+Math.floor(Math.random()*1e6);DM.codes.unshift({code:nc,kind:b.kind,label:b.kind==="coins"?money(b.amount):"Waifu",used:0,max:b.max_uses,at:0});res({code:nc,label:b.kind==="coins"?money(b.amount):"Waifu",kind:b.kind})}
+    else if(u==="/api/admin/codes/delete"){DM.codes=DM.codes.filter(function(c){return c.code!==b.code});res({ok:true})}
+    else if(u==="/api/admin/audit"){res({items:[{at:Math.floor(Date.now()/1000)-300,admin:"Demo",action:"coins",detail:"+500 to 7001"},{at:Math.floor(Date.now()/1000)-7200,admin:"Demo",action:"code",detail:"WELCOME · $250"}]})}
     else if(u==="/api/mines/state"){res({game:g&&g.status==="active"?dview(g):null})}
     else if(u==="/api/mines/start"){
       if(g&&g.status==="active")return rej(new Error("You already have a game in progress."));
@@ -387,6 +429,7 @@ function renderHome(){
   $("home").innerHTML='<h1>Build your collection.</h1><p class="lede">Earn Edollers in chats, then spend them in the shop.</p>'+
   '<div class="card hero"><div><small>Balance</small><b>'+money(m.balance)+'</b></div><div class="r"><small>Waifus</small><b>'+fmt(m.waifus)+'</b></div></div>'+
   '<div class="tiles"><div class="tile t-sky"><small>Edollers rank</small><b>#'+fmt(m.rank)+'</b></div><div class="tile t-lilac"><small>In the shop</small><b>'+fmt(S.items.length)+'</b></div></div>'+
+  dailyCard()+redeemRow()+
   '<div class="cta"><div><b>Mines</b><span>Pick tiles, grow your multiplier.</span></div><button class="pill" data-go="mines">Play</button></div>'+
   (rail?'<h2>New in the shop<button data-tab="shop">See all</button></h2><div class="rail">'+rail+'</div>':"");
 }
@@ -615,6 +658,138 @@ function settingAction(a){
   else if(a==="reset"){P={theme:"auto",haptics:true,calm:false};savePrefs();applyTheme();renderSettings();toast("Preferences reset")}
 }
 
+/* ---------- rewards: daily + redeem ---------- */
+function dailyCard(){
+  var d=S.daily;
+  if(!d)return '<div class="card dly"><div class="sk" style="aspect-ratio:5/2"></div></div>';
+  var dots=d.rewards.map(function(r,i){
+    var done=i<d.done,now=!d.claimed&&i===d.done;
+    return '<div class="dd'+(done?" done":"")+(now?" now":"")+'"><i>'+(done?ic("check",14):(i+1))+'</i><small>$'+r+'</small></div>';
+  }).join("");
+  return '<div class="card dly"><div class="dh"><div><b>Daily reward</b><span>'+(d.streak?d.streak+" day streak":"Start your streak today")+'</span></div></div>'+
+  '<div class="dots">'+dots+'</div>'+
+  '<button class="pill big" style="margin-top:16px" data-act="claim" '+(d.claimed?"disabled":"")+'>'+(d.claimed?"Claimed · come back tomorrow":"Claim "+money(d.next_reward))+'</button></div>';
+}
+function redeemRow(){return '<div class="card rdm">'+srow("gift","peach","Redeem a code","Enter a code to get a reward",null,'data-act="redeem"')+'</div>'}
+function loadDaily(){api("/api/daily").then(function(r){S.daily=r;renderHome()}).catch(function(){})}
+function claimDaily(btn){
+  if(btn)btn.disabled=true;
+  api("/api/daily/claim",{}).then(function(r){S.daily=r.state;setBal(r.balance);hap("ok");toast("+"+money(r.reward)+" claimed")})
+    .catch(function(e){if(btn)btn.disabled=false;hap("err");fail(e);loadDaily()});
+}
+function redeemSheet(){
+  openSheet('<h3>Redeem a code</h3><p>Codes can give Edollers or a waifu.</p><input class="search mono" id="rc" placeholder="ENTER CODE" autocomplete="off" autocapitalize="characters" style="width:100%;font-size:18px;text-align:center"><div id="rres"></div><button class="pill" data-do="redeem">Redeem</button><button class="pill ghost" data-act="close">Cancel</button>');
+  setTimeout(function(){var e=$("rc");if(e)e.focus()},350);
+}
+function doRedeem(btn){
+  var code=($("rc").value||"").trim();
+  if(code.length<3){toast("Enter a code.");return}
+  btn.disabled=true;
+  api("/api/redeem",{code:code}).then(function(r){
+    setBal(r.balance);hap("ok");
+    if(r.kind==="coins")openSheet('<h3>Code redeemed</h3><div class="codebox">+'+money(r.amount)+'</div><p style="text-align:center">Added to your balance.</p><button class="pill" data-act="close">Done</button>');
+    else{S.me.waifus++;openSheet('<h3>Code redeemed</h3><div class="sel">'+art(r,0)+'<div><h3>'+esc(r.name)+'</h3><span style="color:var(--mute)">'+esc(r.anime)+'</span></div></div><p>Added to your collection.</p><button class="pill" data-act="close">Done</button>')}
+  }).catch(function(e){btn.disabled=false;hap("err");fail(e)});
+}
+
+/* ---------- admin ---------- */
+var NC={kind:"coins",waifu:null,amount:"",uses:"1"},AU=null;
+function ago(t){var s=Math.max(0,Math.floor(Date.now()/1000-t));if(s<60)return "just now";if(s<3600)return Math.floor(s/60)+"m ago";if(s<86400)return Math.floor(s/3600)+"h ago";return Math.floor(s/86400)+"d ago"}
+function addAdminTab(){
+  if(document.querySelector('[data-tab="admin"]'))return;
+  var b=document.createElement("button");b.className="tab";b.setAttribute("role","tab");b.dataset.tab="admin";b.setAttribute("aria-selected","false");b.textContent="Admin";$("tabs").appendChild(b);
+}
+function renderAdmin(){
+  $("admin").innerHTML='<h1>Admin</h1><p class="lede">Users, codes and activity at a glance.</p><div id="astats" class="astats"></div>'+
+  '<div class="sec">User tools</div><div class="tools"><input class="search" id="uq" placeholder="User ID or @username" autocomplete="off"><button class="pill" data-act="ufind">Find</button></div><div id="ures"></div>'+
+  '<div class="sec">Redeem codes<button data-act="ncode">+ New code</button></div><div id="acodes"></div>'+
+  '<div class="sec">Recent activity</div><div id="aaudit"></div>';
+  $("astats").innerHTML='<div class="sk" style="aspect-ratio:2/1"></div><div class="sk" style="aspect-ratio:2/1"></div>';
+  api("/api/admin/stats").then(function(r){
+    var T=[["Users",r.users,"sky"],["Groups",r.groups,"lime"],["Characters",r.characters,"lilac"],["Edollers in circulation",money(r.circulation),"peach"],["Shop items",r.shop,"mint"],["Active codes",r.codes,"sky"],["Banned",r.banned,"peach"],["Live games",r.live_games,"lilac"]];
+    $("astats").innerHTML=T.map(function(t){return '<div class="as t-'+t[2]+'"><small>'+t[0]+'</small><b>'+(typeof t[1]==="number"?fmt(t[1]):t[1])+'</b></div>'}).join("");
+  }).catch(fail);
+  loadCodes();loadAudit();
+}
+function loadCodes(){
+  api("/api/admin/codes").then(function(r){
+    var box=$("acodes");if(!box)return;
+    box.innerHTML=r.codes.length?'<div class="card stack">'+r.codes.map(function(c){
+      return '<button class="srow" data-code="'+esc(c.code)+'"><span class="st"><b class="mono">'+esc(c.code)+'<span class="badge'+(c.kind==="waifu"?" w":"")+'" style="display:inline">'+(c.kind==="waifu"?"Waifu":"Edollers")+'</span></b><span>'+esc(c.label)+' · '+c.used+"/"+(c.max?c.max:"∞")+' used</span></span>'+ic("chev")+'</button>';
+    }).join("")+'</div>':'<div class="empty">No active codes.</div>';
+  }).catch(fail);
+}
+function loadAudit(){
+  api("/api/admin/audit").then(function(r){
+    var box=$("aaudit");if(!box)return;
+    box.innerHTML=r.items.length?'<div class="card stack">'+r.items.map(function(a){return '<div class="lrow"><div><b>'+esc(a.admin)+'</b> · '+esc(a.action)+'<br><span>'+esc(a.detail)+'</span></div><span>'+ago(a.at)+'</span></div>'}).join("")+'</div>':'<div class="empty">Nothing yet.</div>';
+  }).catch(fail);
+}
+function findUser(){
+  var q=($("uq").value||"").trim();if(!q){toast("Enter a user ID or @username.");return}
+  $("ures").innerHTML='<div class="sk" style="aspect-ratio:3/1"></div>';
+  api("/api/admin/user?q="+encodeURIComponent(q)).then(function(u){AU=u;drawUser()}).catch(function(e){$("ures").innerHTML="";fail(e)});
+}
+function drawUser(){
+  var u=AU;if(!u||!$("ures"))return;
+  $("ures").innerHTML='<div class="card"><b style="font-size:18px">'+esc(u.name)+'</b>'+(u.banned?'<span class="badge b">Banned</span>':"")+(u.protected?'<span class="badge">Staff</span>':"")+
+  '<div style="color:var(--mute);font-size:13px">'+(u.username?"@"+esc(u.username)+" · ":"")+'ID '+esc(u.id)+'</div>'+
+  '<div class="kv"><div><small>Balance</small><b>'+money(u.balance)+'</b></div><div><small>Waifus</small><b>'+fmt(u.waifus)+'</b></div><div><small>Status</small><b>'+(u.banned?"Banned":"Active")+'</b></div></div>'+
+  '<div style="display:flex;gap:10px"><button class="pill" style="flex:1" data-act="ucoins">Edollers</button>'+
+  '<button class="pill ghost" style="flex:1" data-act="uban" '+(u.protected?"disabled":"")+'>'+(u.banned?"Unban":"Ban")+'</button></div></div>';
+}
+function coinsSheet(){
+  openSheet('<h3>Adjust Edollers</h3><p>'+esc(AU.name)+' has '+money(AU.balance)+'.</p><input class="search" id="ca" type="number" inputmode="numeric" min="1" placeholder="Amount" style="width:100%"><button class="pill" data-do="coins" data-sign="1">Add</button><button class="pill ghost" data-do="coins" data-sign="-1">Remove</button>');
+}
+function doCoins(sign,btn){
+  var n=parseInt($("ca").value,10);if(!(n>0)){toast("Enter a valid amount.");return}
+  btn.disabled=true;
+  api("/api/admin/coins",{id:AU.id,amount:sign*n}).then(function(r){AU.balance=r.balance;closeSheet();drawUser();toast("Balance updated");loadAudit()}).catch(function(e){btn.disabled=false;fail(e)});
+}
+function banSheet(){
+  openSheet('<h3>'+(AU.banned?"Unban":"Ban")+' '+esc(AU.name)+'?</h3><p>'+(AU.banned?"They will be able to use the bot and this app again.":"They will lose access to the bot and this app.")+'</p><button class="pill" '+(AU.banned?"":'style="background:var(--danger);color:#fff"')+' data-do="ban">'+(AU.banned?"Unban":"Ban")+'</button><button class="pill ghost" data-act="close">Cancel</button>');
+}
+function doBan(btn){
+  btn.disabled=true;
+  api("/api/admin/ban",{id:AU.id,banned:!AU.banned}).then(function(r){AU.banned=r.banned;closeSheet();drawUser();toast(r.banned?"User banned":"User unbanned");loadAudit()}).catch(function(e){btn.disabled=false;fail(e)});
+}
+function ncodeSheet(){
+  var w=NC.waifu;
+  openSheet('<h3>New code</h3><p>Choose what the code gives.</p>'+
+  '<div class="seg" style="display:flex"><button style="flex:1" data-nk="coins" aria-pressed="'+(NC.kind==="coins")+'">Edollers</button><button style="flex:1" data-nk="waifu" aria-pressed="'+(NC.kind==="waifu")+'">Waifu</button></div>'+
+  (NC.kind==="coins"?'<input class="search" id="nca" type="number" inputmode="numeric" min="1" placeholder="Edollers amount" value="'+esc(NC.amount)+'" style="width:100%;margin-bottom:10px">'
+   :(w?'<div class="sel">'+art(w,0)+'<div><h3>'+esc(w.name)+'</h3><button class="link" data-act="cclear" style="padding:0">Change</button></div></div>'
+      :'<input class="search" id="cwq" placeholder="Search catalog" autocomplete="off" style="width:100%;margin-bottom:6px"><div id="ccres"></div>'))+
+  '<input class="search" id="ncu" type="number" inputmode="numeric" min="0" placeholder="Max uses (0 = unlimited)" value="'+esc(NC.uses)+'" style="width:100%;margin-top:10px">'+
+  '<button class="pill" data-do="ncreate">Create code</button>');
+}
+function drawCCat(){
+  var b=$("ccres");if(!b)return;
+  b.innerHTML=S.cat.length?S.cat.map(function(c,i){return '<button class="res" data-cpick="'+i+'">'+thumb(c,i)+'<div class="t"><b>'+esc(c.name)+'</b><span>'+esc(c.anime)+'</span></div></button>'}).join(""):"";
+}
+function createCode(btn){
+  var uses=parseInt(NC.uses,10);if(isNaN(uses)||uses<0){toast("Enter max uses (0 = unlimited).");return}
+  var body={kind:NC.kind,max_uses:uses};
+  if(NC.kind==="coins"){var a=parseInt(NC.amount,10);if(!(a>0)){toast("Enter an amount.");return}body.amount=a}
+  else{if(!NC.waifu){toast("Pick a waifu.");return}body.waifu_id=NC.waifu.id}
+  btn.disabled=true;
+  api("/api/admin/codes/create",body).then(function(r){
+    NC={kind:NC.kind,waifu:null,amount:"",uses:"1"};
+    openSheet('<h3>Code created</h3><div class="codebox mono">'+esc(r.code)+'</div><p style="text-align:center">'+esc(r.label)+(r.kind==="waifu"?" · also works with /redeem in the bot":" · works in this app")+'</p><button class="pill" data-do="copy" data-val="'+esc(r.code)+'">Copy code</button><button class="pill ghost" data-act="close">Done</button>');
+    loadCodes();loadAudit();
+  }).catch(function(e){btn.disabled=false;fail(e)});
+}
+function codeSheet(code){
+  openSheet('<h3>Redeem code</h3><div class="codebox mono">'+esc(code)+'</div><button class="pill" data-do="copy" data-val="'+esc(code)+'">Copy code</button><button class="pill ghost" style="color:var(--danger)" data-do="cdel" data-val="'+esc(code)+'">Delete code</button>');
+}
+function copyText(v){
+  try{navigator.clipboard.writeText(v).then(function(){toast("Copied")},function(){toast(v)})}catch(e){toast(v)}
+}
+function delCode(code,btn){
+  btn.disabled=true;
+  api("/api/admin/codes/delete",{code:code}).then(function(){closeSheet();toast("Code deleted");loadCodes();loadAudit()}).catch(function(e){btn.disabled=false;fail(e)});
+}
+
 /* ---------- navigation ---------- */
 function setTab(t){
   document.querySelectorAll(".tab").forEach(function(b){var on=b.dataset.tab===t;b.setAttribute("aria-selected",on);if(on&&b.scrollIntoView)try{b.scrollIntoView({inline:"center",block:"nearest"})}catch(e){}});
@@ -624,6 +799,7 @@ function setTab(t){
   if(t==="games")renderGames();
   if(t==="top")loadBoard();
   if(t==="set")renderSettings();
+  if(t==="admin")renderAdmin();
   if(t==="home")renderHome();
 }
 function goMines(){setTab("games");minesOpen()}
@@ -651,6 +827,22 @@ document.addEventListener("click",function(e){
   else if(d.pick!==undefined)pickCat(+d.pick);
   else if(d.lb){S.lb=d.lb;loadBoard()}
   else if(d.theme){P.theme=d.theme;savePrefs();applyTheme();renderSettings();hap("light")}
+  else if(d.act==="claim")claimDaily(t);
+  else if(d.act==="redeem")redeemSheet();
+  else if(d.do==="redeem")doRedeem(t);
+  else if(d.act==="ufind")findUser();
+  else if(d.act==="ucoins")coinsSheet();
+  else if(d.do==="coins")doCoins(+d.sign,t);
+  else if(d.act==="uban")banSheet();
+  else if(d.do==="ban")doBan(t);
+  else if(d.act==="ncode")ncodeSheet();
+  else if(d.nk){NC.kind=d.nk;S.cat=[];ncodeSheet()}
+  else if(d.cpick!==undefined){NC.waifu=S.cat[+d.cpick];ncodeSheet()}
+  else if(d.act==="cclear"){NC.waifu=null;S.cat=[];ncodeSheet()}
+  else if(d.do==="ncreate")createCode(t);
+  else if(d.code)codeSheet(d.code);
+  else if(d.do==="copy")copyText(d.val);
+  else if(d.do==="cdel")delCode(d.val,t);
   else if(d.set)settingAction(d.set);
   else if(d.link)openLink(d.link);
   else if(d.do==="buy")doBuy(d.id,t);
@@ -658,6 +850,7 @@ document.addEventListener("click",function(e){
   else if(d.do==="add")doAdd(t);
 });
 $("scrim").addEventListener("click",closeSheet);
+document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.id==="uq")findUser();if(e.key==="Enter"&&e.target.id==="rc"){var b=document.querySelector('[data-do="redeem"]');if(b)b.click()}});
 var qt;
 document.addEventListener("input",function(e){
   var id=e.target.id;
@@ -665,12 +858,18 @@ document.addEventListener("input",function(e){
   if(id==="cq"){clearTimeout(qt);var w=e.target.value;qt=setTimeout(function(){
     if(w.trim().length<2){S.cat=[];drawCat();return}
     api("/api/admin/catalog?q="+encodeURIComponent(w)).then(function(r){S.cat=r.items;drawCat()}).catch(fail)},300)}
+  if(id==="rc"){var rv=e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g,"").slice(0,32);if(rv!==e.target.value)e.target.value=rv}
+  if(id==="nca")NC.amount=e.target.value;
+  if(id==="ncu")NC.uses=e.target.value;
+  if(id==="cwq"){clearTimeout(qt);var cw=e.target.value;qt=setTimeout(function(){
+    if(cw.trim().length<2){S.cat=[];drawCCat();return}
+    api("/api/admin/catalog?q="+encodeURIComponent(cw)).then(function(r){S.cat=r.items;drawCCat()}).catch(fail)},300)}
   if(id==="bet"){var c=e.target.value.replace(/\D/g,"").slice(0,9);if(c!==e.target.value)e.target.value=c;MN.bet=c;var sb=$("mstart");if(sb)sb.textContent=startLabel()}
 });
 
 /* ---------- boot ---------- */
 renderHome();
-api("/api/me").then(function(r){S.me=r;renderAvatar();renderHome();shopShell();return loadShop(false)}).catch(fail);
+api("/api/me").then(function(r){S.me=r;renderAvatar();if(r.admin)addAdminTab();renderHome();loadDaily();shopShell();return loadShop(false)}).catch(fail);
 </script>
 </body>
 </html>
