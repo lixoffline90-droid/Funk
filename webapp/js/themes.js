@@ -25,5 +25,29 @@ export function applyTheme(id) {
     try { if (tg && bg) { tg.setHeaderColor && tg.setHeaderColor(bg); tg.setBackgroundColor && tg.setBackgroundColor(bg); } } catch (e) { /* old client */ }
   });
 }
-export function applyFx(fx) { document.documentElement.dataset.fx = fx === 'lite' ? 'lite' : 'full'; }
+export const FX = ['full', 'shimmer', 'sparkle', 'ring', 'lite'];
+export function applyFx(fx) { document.documentElement.dataset.fx = FX.includes(fx) ? fx : 'full'; }
+// Telegram fullscreen (Bot API 8.0+). Only works inside Telegram.
+const DEMO_UI = new URLSearchParams(location.search).get('demo') === '1';
+export const inTelegram = () => !!(tg && tg.initData) || DEMO_UI;
+export const canFullscreen = () => !!(tg && tg.initData && typeof tg.requestFullscreen === 'function');
+export function applyFullscreen(on) {
+  if (!canFullscreen()) return;
+  try {
+    if (on && !tg.isFullscreen) tg.requestFullscreen();
+    else if (!on && tg.isFullscreen && tg.exitFullscreen) tg.exitFullscreen();
+  } catch (e) { /* not allowed / old client */ }
+}
+// keep header/nav out from under the status bar & gesture bar (also in fullscreen)
+export function applySafeArea() {
+  const r = document.documentElement.style;
+  const a = (tg && tg.safeAreaInset) || {}, c = (tg && tg.contentSafeAreaInset) || {};
+  r.setProperty('--sa-top', ((a.top || 0) + (c.top || 0)) + 'px');
+  r.setProperty('--sa-bottom', (a.bottom || 0) + 'px');
+}
+export function watchTelegram() {
+  if (!tg || !tg.onEvent) return;
+  ['safeAreaChanged', 'contentSafeAreaChanged', 'fullscreenChanged', 'viewportChanged'].forEach(ev => { try { tg.onEvent(ev, applySafeArea); } catch (e) { /* old client */ } });
+  applySafeArea();
+}
 export function applyAll() { applyTheme(S.settings.theme); applyFx(S.settings.fx); }

@@ -1,7 +1,7 @@
 import { S, loadLocal, saveLocal, setBalance } from './state.js';
-import { api, DEMO, INIT } from './api.js';
+import { api, DEMO, INIT, ensureSession } from './api.js';
 import { loadLang, pickLang, t, missing, num } from './i18n.js';
-import { applyAll } from './themes.js';
+import { applyAll, applyFullscreen, watchTelegram } from './themes.js';
 import { $, esc, icon, tg, hap, errMsg } from './ui.js';
 
 const TABS = [
@@ -74,6 +74,8 @@ function fatal(e) {
 async function boot() {
   S.demo = DEMO;
   if (tg) { try { tg.ready(); tg.expand(); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) { /* ignore */ } }
+  await ensureSession();
+  watchTelegram();
   const local = loadLocal();
   Object.assign(S.settings, local);
   const params = new URLSearchParams(location.search);
@@ -85,11 +87,13 @@ async function boot() {
   const srv = S.me.settings || {};
   if (srv.theme) S.settings.theme = srv.theme;
   if (srv.fx) S.settings.fx = srv.fx;
+  if (typeof srv.fullscreen === 'boolean') S.settings.fullscreen = srv.fullscreen;
   S.settings.favourites = srv.favourites || [];
   S.settings.pinned_badges = srv.pinned_badges || [];
   const want = forced || pickLang(srv.lang) || pickLang(tgl) || 'en';
   S.settings.lang = await loadLang(want);
   applyAll(); saveLocal();
+  if (S.settings.fullscreen) applyFullscreen(true);
   if (tg && tg.onEvent) { try { tg.onEvent('themeChanged', () => applyAll()); } catch (e) { /* ignore */ } }
   renderTop(); renderNav();
   $('#app').hidden = false;

@@ -4,7 +4,7 @@ export const S = {
   me: null,
   demo: false,
   tab: 'home',
-  settings: { theme: 'auto', lang: 'en', fx: 'full', favourites: [], pinned_badges: [] },
+  settings: { theme: 'auto', lang: 'en', fx: 'full', fullscreen: false, favourites: [], pinned_badges: [] },
 };
 export function setBalance(n) {
   if (!S.me || n == null) return;
@@ -17,7 +17,7 @@ export function loadLocal() {
 }
 export function saveLocal() {
   try {
-    const { theme, lang, fx } = S.settings;
-    localStorage.setItem(KEY, JSON.stringify({ theme, lang, fx }));
+    const { theme, lang, fx, fullscreen } = S.settings;
+    localStorage.setItem(KEY, JSON.stringify({ theme, lang, fx, fullscreen }));
   } catch (e) { /* storage may be unavailable */ }
 }

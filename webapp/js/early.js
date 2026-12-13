@@ -5,9 +5,12 @@
   var init = (tg && tg.initData) || '';
   var q = new URLSearchParams(location.search);
   window.__early = {};
-  if (init && q.get('demo') !== '1') {
+  var sess = '';
+  try { sess = localStorage.getItem('wc_session') || ''; } catch (e) {}
+  var auth = init ? { 'X-Init-Data': init } : (sess && !q.get('bt') ? { 'X-Session': sess } : null);
+  if (auth && q.get('demo') !== '1') {
     ['/api/me', '/api/home'].forEach(function (p) {
-      var pr = fetch(p, { headers: { 'X-Init-Data': init, 'Content-Type': 'application/json' } })
+      var pr = fetch(p, { headers: Object.assign({ 'Content-Type': 'application/json' }, auth) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
       pr.catch(function () {});
       window.__early[p] = pr;

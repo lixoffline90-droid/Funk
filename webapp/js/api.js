@@ -2,7 +2,26 @@
 const tg = window.Telegram && window.Telegram.WebApp;
 const params = new URLSearchParams(location.search);
 export const INIT = (tg && tg.initData) || '';
-export const DEMO = params.get('demo') === '1' || !INIT;
+const SKEY = 'wc_session';
+let session = '';
+try { session = localStorage.getItem(SKEY) || ''; } catch (e) { /* storage blocked */ }
+// browser mode = opened outside Telegram with a one-time link (?bt=) or a saved session
+export const BROWSER = !INIT && !!(params.get('bt') || session);
+export const DEMO = params.get('demo') === '1' || (!INIT && !BROWSER);
+const authHeaders = () => (INIT ? { 'X-Init-Data': INIT } : session ? { 'X-Session': session } : {});
+export async function ensureSession() {
+  const bt = params.get('bt');
+  if (!bt || INIT || DEMO) return;
+  try {
+    const r = await fetch('/api/auth/browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: bt }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.session) { session = j.session; try { localStorage.setItem(SKEY, session); } catch (e) { /* ignore */ } }
+    else session = '';
+  } catch (e) { /* offline: the next call will report it */ }
+  params.delete('bt');
+  const q = params.toString();
+  history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+}
 
 export class ApiError extends Error {
   constructor(message, code, status, extra) {
@@ -27,7 +46,7 @@ export async function api(path, body) {
   try {
     r = await fetch(path, {
       method: body !== undefined ? 'POST' : 'GET',
-      headers: { 'X-Init-Data': INIT, 'Content-Type': 'application/json' },
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) { throw new ApiError('Network error', 'network', 0); }

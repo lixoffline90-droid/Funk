@@ -139,7 +139,7 @@ export function cardHtml(c, o = {}) {
   const img = safeUrl(c.img);
   const tier = ['common', 'rare', 'epic', 'legendary', 'mythic', 'event'].includes(c.tier) ? c.tier : 'common';
   const art = img
-    ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(initial(c.name))}">`
+    ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(initial(c.name))}">`
     : `<div class="ph">${esc(initial(c.name))}</div>`;
   const left = o.tagL ? `<span class="tag ${o.tagLCls || ''}">${esc(o.tagL)}</span>` : '<span></span>';
   const right = o.tagR ? `<span class="tag ${o.tagRCls || ''}">${esc(o.tagR)}</span>` : '';
@@ -150,6 +150,7 @@ export function cardHtml(c, o = {}) {
       <div class="card-info"><b>${esc(c.name)}</b><small>${esc(c.anime)} · ${esc(c.rarity)}</small>${o.price != null ? `<span class="pr">${money(o.price)}</span>` : ''}</div>
     </div></div>`;
 }
+document.addEventListener('load', e => { if (e.target && e.target.tagName === 'IMG') e.target.classList.add('ld'); }, true);
 // broken image -> initial placeholder (error events don't bubble: use capture)
 document.addEventListener('error', e => {
   const im = e.target;
@@ -163,7 +164,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- misc fragments ---------- */
-export const skeleton = (n = 4, h = 180) => `<div class="grid2">${'<div class="sk" style="height:' + h + 'px"></div>'.repeat(n)}</div>`;
+export const skeleton = (n = 4, h = 180) => `<div class="grid2">${('<div class="sk" style="height:' + h + 'px"></div>').repeat(n)}</div>`;
 export const emptyHtml = (title, sub) => `<div class="empty"><b>${esc(title)}</b>${sub ? esc(sub) : ''}</div>`;
 export const errorHtml = e => `<div class="errbox"><b>${esc(errMsg(e))}</b><button class="pill ghost sm" data-act="retry">${icon('refresh', 16)} ${esc(t('common.retry'))}</button></div>`;
 export function pct(a, b) { return b > 0 ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0; }

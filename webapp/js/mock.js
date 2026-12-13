@@ -24,7 +24,9 @@ const ME = { id: 1001, name: 'Aiko', username: 'aiko_demo' };
 const st = {
   balance: 12500,
   owned: new Map([['100', 1], ['103', 2], ['107', 1], ['105', 1], ['111', 1], ['114', 1], ['116', 1], ['120', 1], ['121', 1], ['125', 1], ['128', 1], ['131', 1], ['104', 1], ['102', 1]]),
-  settings: { theme: 'auto', lang: 'en', fx: 'full', favourites: ['107', '121'], pinned_badges: ['collect_10'] },
+  codes: [{ code: 'COINS500', kind: 'coins', amount: 500, max_uses: 0, used: 3, expires_at: 0, created_at: 0 }, { code: 'WAIFU1', kind: 'waifu', waifu_id: '107', max_uses: 5, used: 1, expires_at: 0, created_at: 0 }, { code: 'USED1', kind: 'coins', amount: 50, max_uses: 0, used: 1, expires_at: 0, created_at: 0 }, { code: 'OLD1', kind: 'coins', amount: 50, max_uses: 0, used: 0, expires_at: 1, created_at: 0 }],
+  redeemed: new Set(['USED1']),
+  settings: { theme: 'auto', lang: 'en', fx: 'full', fullscreen: false, favourites: ['107', '121'], pinned_badges: ['collect_10'] },
   daily: { streak: 2, best: 5, claimedToday: false, total: 9 },
   unlocked: new Map(), claimed: new Set(),
   sold: 1, bought: 2, shopBuys: 1, minesWins: 0,
@@ -108,7 +110,8 @@ export async function handle(path, body) {
     const s = st.settings;
     if (B.theme) { if (!['auto', 'sage', 'sakura', 'midnight', 'neon', 'sunset', 'amoled'].includes(B.theme)) bad('Invalid theme', 'invalid'); s.theme = B.theme; }
     if (B.lang) { if (!['en', 'hi', 'uz', 'ru', 'es', 'id', 'tr'].includes(B.lang)) bad('Invalid language', 'invalid'); s.lang = B.lang; }
-    if (B.fx) s.fx = B.fx === 'lite' ? 'lite' : 'full';
+    if (B.fx) s.fx = ['full', 'shimmer', 'sparkle', 'ring', 'lite'].includes(B.fx) ? B.fx : 'full';
+    if (typeof B.fullscreen === 'boolean') s.fullscreen = B.fullscreen;
     if (B.favourites) s.favourites = B.favourites.map(String).filter(i => st.owned.has(i)).slice(0, 3);
     if (B.pinned_badges) s.pinned_badges = B.pinned_badges.slice(0, 3);
     return { settings: { ...s }, favourites: favCards(), pinned: pinned() };
@@ -199,6 +202,18 @@ export async function handle(path, body) {
     const pay = Math.floor(g.bet * mult(g.mc, g.revealed.length)); g.status = 'cashed'; st.balance += pay; st.minesWins++;
     return { payout: pay, game: mview(g, true), balance: st.balance };
   }
+  if (p === '/api/redeem') {
+    const code = String(B.code || '').trim().toUpperCase();
+    const c = st.codes.find(x => x.code === code);
+    if (!c) bad('Invalid or expired code.', 'invalid_code', 404);
+    if (c.expires_at && c.expires_at < now()) bad('This code has expired.', 'code_expired', 409);
+    if (st.redeemed.has(code)) bad('You already redeemed this code.', 'already_redeemed', 409);
+    if (c.max_uses && c.used >= c.max_uses) bad('This code has no uses left.', 'code_exhausted', 409);
+    st.redeemed.add(code); c.used++;
+    if (c.kind === 'coins') { st.balance += c.amount; return { kind: 'coins', amount: c.amount, balance: st.balance }; }
+    st.owned.set(c.waifu_id, (st.owned.get(c.waifu_id) || 0) + 1); return { kind: 'waifu', card: card(c.waifu_id), balance: st.balance };
+  }
+  if (p === '/api/session/browser') return { url: location.origin + '/?bt=demo-token' };
   /* admin */
   if (p.startsWith('/api/admin/')) {
     admin();
@@ -222,6 +237,14 @@ export async function handle(path, body) {
     if (p === '/api/admin/user/ban') { B.ban ? st.banned.add(+B.id) : st.banned.delete(+B.id); addLog(B.ban ? 'ban' : 'unban', String(B.id)); return { ok: true, banned: !!B.ban }; }
     if (p === '/api/admin/listings') { const r = page(st.listings, pg); r.items = r.items.map(l => ({ ...mItem(l), seller_id: l.seller.id })); return r; }
     if (p === '/api/admin/listing/cancel') { st.listings = st.listings.filter(l => l.listing_id !== B.listing_id); addLog('listing_cancel', B.listing_id); return { ok: true }; }
+    if (p === '/api/admin/codes') return { items: st.codes.map(c => ({ ...c, card: c.waifu_id ? card(c.waifu_id) : null })) };
+    if (p === '/api/admin/codes/create') {
+      const code = (B.code || 'GEN' + Math.floor(1000 + Math.random() * 8999)).toUpperCase();
+      if (st.codes.some(c => c.code === code)) bad('That code already exists.', 'conflict', 409);
+      st.codes.unshift({ code, kind: B.kind, amount: B.amount || 0, waifu_id: B.waifu_id, max_uses: B.max_uses || 0, used: 0, expires_at: B.expires_at || 0, created_at: now() });
+      addLog('code_create', code); return { ok: true, code };
+    }
+    if (p === '/api/admin/codes/delete') { st.codes = st.codes.filter(c => c.code !== String(B.code).toUpperCase()); addLog('code_delete', B.code); return { ok: true }; }
     if (p === '/api/admin/log') return { items: st.log.length ? st.log.slice(0, 50) : [{ ts: now() - 3600, admin_id: ME.id, admin_name: ME.name, action: 'banner_save', detail: 'Diwali Festival' }] };
   }
   bad('Not found', 'not_found', 404);
