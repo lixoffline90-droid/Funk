@@ -1,17 +1,17 @@
 import { S, loadLocal, saveLocal, setBalance } from './state.js';
-import { api, DEMO, INIT, ensureSession } from './api.js';
+import { api, DEMO, INIT, ensureSession, bust } from './api.js';
 import { loadLang, pickLang, t, missing, num } from './i18n.js';
 import { applyAll, applyFullscreen, watchTelegram } from './themes.js';
-import { $, esc, icon, tg, hap, errMsg } from './ui.js';
+import { $, esc, icon, tg, hap, errMsg, toast } from './ui.js';
 
 const TABS = [
   { id: 'home', ic: 'home' }, { id: 'shop', ic: 'shop' }, { id: 'market', ic: 'market' },
-  { id: 'games', ic: 'games' }, { id: 'ranks', ic: 'ranks' }, { id: 'profile', ic: 'profile' },
+  { id: 'rewards', ic: 'gift' }, { id: 'games', ic: 'games' }, { id: 'profile', ic: 'profile' },
   { id: 'admin', ic: 'admin', admin: true },
 ];
 const loaders = {
   home: () => import('./views/home.js'), shop: () => import('./views/shop.js'),
-  market: () => import('./views/market.js'), games: () => import('./views/games.js'),
+  market: () => import('./views/market.js'), rewards: () => import('./views/rewards.js'), games: () => import('./views/games.js'),
   ranks: () => import('./views/ranks.js'), profile: () => import('./views/profile.js'),
   admin: () => import('./views/admin.js'),
 };
@@ -31,12 +31,16 @@ function section(id) {
   return s;
 }
 let mountSeq = 0;
+const CACHEABLE = new Set(['home', 'shop', 'market', 'ranks', 'rewards']);
+const TTL = 30000;                                   // a tab you just left is shown instantly if nothing changed
 export async function go(tab, opts = {}) {
   if (tab === 'admin' && !S.me.admin) tab = 'home';
   if (!loaders[tab]) tab = 'home';
   const seq = ++mountSeq;
   S.tab = tab;
   document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  const prev = document.querySelector('#views > section:not([hidden])');
+  if (prev) prev.dataset.y = String(Math.round(window.scrollY));
   document.querySelectorAll('#views > section').forEach(s => { s.hidden = s.id !== 'view-' + tab; });
   const root = section(tab);
   root.hidden = false;
@@ -44,7 +48,13 @@ export async function go(tab, opts = {}) {
   try {
     const mod = await loaders[tab]();
     if (seq !== mountSeq) return;
+    const age = Date.now() - Number(root.dataset.t || 0);
+    if (CACHEABLE.has(tab) && !opts.keepScroll && !opts.force && root.dataset.t && age < TTL && Number(root.dataset.t) > bust.t) {
+      if (opts.keepPos !== false && root.dataset.y) window.scrollTo(0, Number(root.dataset.y));
+      return;
+    }
     await mod.mount(root, opts);
+    root.dataset.t = String(Date.now());
   } catch (e) {
     console.error(e);
     root.innerHTML = `<div class="errbox"><b>${esc(errMsg(e))}</b><button class="pill ghost sm" data-go="${tab}">${esc(t('common.retry'))}</button></div>`;
@@ -61,7 +71,8 @@ document.addEventListener('click', e => {
   if (g) { go(g.dataset.go); }
 });
 document.addEventListener('wc:go', e => go(e.detail.tab, e.detail));
-document.addEventListener('wc:rerender', () => { renderTop(); renderNav(); go(S.tab, { keepScroll: true }); });
+const idle = window.requestIdleCallback || (f => setTimeout(f, 1200));
+document.addEventListener('wc:rerender', () => { document.querySelectorAll('#views > section').forEach(s => { delete s.dataset.t; }); renderTop(); renderNav(); go(S.tab, { keepScroll: true }); });
 document.addEventListener('wc:refresh-me', () => refreshMe());
 document.addEventListener('wc:me', () => { renderTop(); renderNav(); });
 
@@ -97,7 +108,9 @@ async function boot() {
   if (tg && tg.onEvent) { try { tg.onEvent('themeChanged', () => applyAll()); } catch (e) { /* ignore */ } }
   renderTop(); renderNav();
   $('#app').hidden = false;
+  if (S.me.referral_bonus) setTimeout(() => toast(t('ref.welcome', { n: num(S.me.referral_bonus) })), 600);
   await go(params.get('tab') || 'home');
+  idle(() => Object.entries(loaders).forEach(([k, l]) => { if (k !== S.tab && (k !== 'admin' || S.me.admin)) l().catch(() => {}); }));
   $('#boot').classList.add('out');
   setTimeout(() => $('#boot').remove(), 500);
 }

@@ -23,12 +23,14 @@ export async function ensureSession() {
   history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
 }
 
+export const bust = { t: 0 };           // bumped on every write so cached views refresh
 export class ApiError extends Error {
   constructor(message, code, status, extra) {
     super(message); this.code = code || 'error'; this.status = status || 0; this.extra = extra || {};
   }
 }
 export async function api(path, body) {
+  if (body !== undefined) bust.t = Date.now();
   if (DEMO) {
     const m = await import('./mock.js');
     return m.handle(path, body);

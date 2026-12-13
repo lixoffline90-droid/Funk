@@ -55,6 +55,11 @@ const IC = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   sparkle: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7M5.600 5.600l5 5M13.400 13.400l5 5M18.400 5.600l-5 5M10.600 13.400l-5 5"/>',
+  play: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500v5l4.500-2.500z"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
+  share: '<circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="6" r="2.500"/><circle cx="18" cy="18" r="2.500"/><path d="M8.300 10.800l7.400-3.600M8.300 13.200l7.400 3.600"/>',
+  download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.300 5.700M20 4v7h-7"/>',
 };
 export function icon(n, sz = 22) {
@@ -141,13 +146,14 @@ export function cardHtml(c, o = {}) {
   const art = img
     ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(initial(c.name))}">`
     : `<div class="ph">${esc(initial(c.name))}</div>`;
-  const left = o.tagL ? `<span class="tag ${o.tagLCls || ''}">${esc(o.tagL)}</span>` : '<span></span>';
+  const left = o.tagL ? `<span class="tag ${o.tagLCls || ''}">${esc(o.tagL)}</span>` : (c.wished ? '<span class="tag heart">♥</span>' : '<span></span>');
   const right = o.tagR ? `<span class="tag ${o.tagRCls || ''}">${esc(o.tagR)}</span>` : '';
   const attrs = o.attrs || '';
+  const pr = o.price != null ? `<span class="pr">${o.orig && o.orig > o.price ? `<s>${money(o.orig)}</s> ` : ''}${money(o.price)}</span>` : '';
   return `<div class="card tier-${tier} ${o.cls || ''}" role="button" tabindex="0" aria-label="${esc(c.name)}" ${attrs}>
     <div class="card-in"><div class="card-art">${art}</div><div class="shine"></div>
       <div class="card-top">${left}${right}</div>
-      <div class="card-info"><b>${esc(c.name)}</b><small>${esc(c.anime)} · ${esc(c.rarity)}</small>${o.price != null ? `<span class="pr">${money(o.price)}</span>` : ''}</div>
+      <div class="card-info"><b>${esc(c.name)}</b><small>${esc(c.anime)} · ${esc(c.rarity)}</small>${pr}</div>
     </div></div>`;
 }
 document.addEventListener('load', e => { if (e.target && e.target.tagName === 'IMG') e.target.classList.add('ld'); }, true);
@@ -172,6 +178,16 @@ export function fmtClock(sec) {
   sec = Math.max(0, Math.floor(sec));
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
   return [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
+}
+export function fmtDur(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${sec % 60}s`;
+}
+export function copyText(s) {
+  try { if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(s).then(() => true, () => false); } catch (e) { /* fall through */ }
+  const ta = document.createElement('textarea'); ta.value = s; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ } ta.remove(); return Promise.resolve(ok);
 }
 export function lockBtn(btn, fn) {
   if (btn.disabled) return Promise.resolve();
