@@ -37,8 +37,8 @@
 .day.last span{color:#e0a100}
 @keyframes todayp{50%{transform:translateY(-3px);box-shadow:0 8px 14px -8px var(--accent2)}}
 html[data-fx=lite] .day.today{animation:none}
-.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
-.q{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 6px;border-radius:20px;background:var(--surface);border:1px solid var(--line);font-size:13px;transition:transform .15s}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.q{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 4px;border-radius:20px;background:var(--surface);border:1px solid var(--line);font-size:13px;transition:transform .15s}
 .q:active{transform:scale(.95)}
 .q svg{color:var(--accent)}.q b{font-size:13px}
 .stats3,.stats4{display:grid;gap:8px;margin-top:6px}
