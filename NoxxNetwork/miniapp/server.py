@@ -8,8 +8,8 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pymongo.errors import PyMongoError
 
-from . import admin, daily, games, market, profile, shop
-from .deps import (LOGGER, TOKEN, WEBROOT, coins_col, badges_col, banned_users_col, banners_col, daily_col, is_admin,
+from . import admin, daily, games, market, profile, redeem, session, shop
+from .deps import (LOGGER, TOKEN, WEBROOT, browser_tokens_col, redeem_col, coins_col, badges_col, banned_users_col, banners_col, daily_col, is_admin,
                    market_col, mines_col, settings_col, shop_items, shop_purchases)
 from .util import ApiError, RateLimiter
 
@@ -90,7 +90,11 @@ async def secure_mw(request: web.Request, handler):
 async def auth_mw(request: web.Request, handler):
     if not request.path.startswith("/api/"):
         return await handler(request)
+    if request.path == "/api/auth/browser":                       # token exchange: no credentials yet
+        return await handler(request)
     user = verify_init_data(request.headers.get("X-Init-Data", ""))
+    if not user and request.headers.get("X-Session"):
+        user = session.verify_session(request.headers["X-Session"])
     if not user:
         raise ApiError("Please reopen the app from Telegram.", 401)
     uid = user["id"]
@@ -196,6 +200,10 @@ def build_app() -> web.Application:
         p("/api/admin/user/ban", admin.api_user_ban),
         g("/api/admin/listings", admin.api_listings), p("/api/admin/listing/cancel", admin.api_listing_cancel),
         g("/api/admin/log", admin.api_log),
+        p("/api/redeem", redeem.api_redeem), p("/api/session/browser", session.api_session_browser),
+        p("/api/auth/browser", session.api_auth_browser),
+        g("/api/admin/codes", redeem.api_codes), p("/api/admin/codes/create", redeem.api_code_create),
+        p("/api/admin/codes/delete", redeem.api_code_delete),
     ])
     app.router.add_get("/{sub:(css|js|lang|assets)}/{path:.+}", static_file)
     return app
@@ -209,6 +217,8 @@ async def _indexes():
         (settings_col, "user_id", {"unique": True}),
         (banners_col, "id", {"unique": True}),
         (shop_purchases, "user_id", {}),
+        (redeem_col, "code", {"unique": True}),
+        (browser_tokens_col, "h", {"unique": True}),
         (coins_col, "user_id", {}),
         (coins_col, [("coins", -1)], {}),
         (market_col, [("seller_id", 1), ("status", 1)], {}),

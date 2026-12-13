@@ -13,7 +13,7 @@ import os
 
 THEMES = ("auto", "sage", "sakura", "midnight", "neon", "sunset", "amoled")
 LANGS = ("en", "hi", "uz", "ru", "es", "id", "tr")
-FX = ("full", "lite")
+FX = ("full", "shimmer", "sparkle", "ring", "lite")
 PAGE = 20
 
 
@@ -22,6 +22,7 @@ def _settings_view(doc: dict | None) -> dict:
     return {"theme": d.get("theme") if d.get("theme") in THEMES else "auto",
             "lang": d.get("lang") if d.get("lang") in LANGS else None,
             "fx": d.get("fx") if d.get("fx") in FX else "full",
+            "fullscreen": bool(d.get("fullscreen", False)),
             "favourites": list(d.get("favourites", []))[:3],
             "pinned_badges": list(d.get("pinned_badges", []))[:3]}
 
@@ -90,6 +91,8 @@ async def api_settings(request):
         if data["fx"] not in FX:
             raise ApiError("Unknown fx mode.")
         upd["fx"] = data["fx"]
+    if "fullscreen" in data:
+        upd["fullscreen"] = bool(data["fullscreen"])
     if "favourites" in data:
         ids = data["favourites"]
         if not isinstance(ids, list):

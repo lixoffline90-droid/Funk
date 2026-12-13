@@ -24,6 +24,8 @@ badges_col = db["webapp_badges"]
 settings_col = db["webapp_users"]
 banners_col = db["webapp_banners"]
 admin_log_col = db["webapp_admin_log"]
+redeem_col = db["redeem_codes"]            # shared with the bot's /redeem
+browser_tokens_col = db["webapp_browser_tokens"]
 
 WEBROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "webapp"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
