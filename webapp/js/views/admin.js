@@ -5,8 +5,8 @@ import { t, num, ago } from '../i18n.js';
 import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confirmSheet, safeUrl, money } from '../ui.js';
 import { slideHtml } from './home.js';
 
-const SUBS = ['stats', 'shop', 'banners', 'users', 'listings', 'log'];
-const SUB_IC = { stats: 'chart', shop: 'shop', banners: 'image', users: 'users', listings: 'tag', log: 'list' };
+const SUBS = ['stats', 'shop', 'banners', 'codes', 'users', 'listings', 'log'];
+const SUB_IC = { stats: 'chart', shop: 'shop', banners: 'image', codes: 'gift', users: 'users', listings: 'tag', log: 'list' };
 let sub = 'stats', root = null;
 const body = () => root.querySelector('#ad-body');
 const retryable = (fn, e) => { body().innerHTML = errorHtml(e); body().querySelector('[data-act=retry]').onclick = fn; };
@@ -159,7 +159,53 @@ async function log() {
     body().innerHTML = r.items.length ? r.items.map(x => `<div class="row"><span class="who">${esc(x.action)}<span class="sub">${esc(x.detail)}</span></span><span class="v mute" style="font-size:12px;text-align:right">${esc(x.admin_name)}<br>${esc(ago(x.ts))}</span></div>`).join('') : emptyHtml(t('admin.none'));
   } catch (e) { retryable(log, e); }
 }
-const VIEWS = { stats, shop, banners: bannersView, users: userView, listings: () => listings(true), log };
+/* ---------- redeem codes ---------- */
+let codes = [];
+const codeInfo = c => (c.kind === 'coins' ? '+' + num(c.amount) + ' Edollers' : (c.card ? c.card.name : '?'))
+  + ' · ' + t('admin.used', { a: num(c.used), b: c.max_uses ? num(c.max_uses) : '∞' })
+  + (c.expires_at ? ' · ' + new Date(c.expires_at * 1000).toISOString().slice(0, 10) : '');
+async function codesView() {
+  body().innerHTML = skeleton(4, 70);
+  try { codes = (await api('/api/admin/codes')).items; } catch (e) { return retryable(codesView, e); }
+  body().innerHTML = `<button class="pill big" data-newcode>${icon('plus', 18)} ${esc(t('admin.newCode'))}</button><div style="margin-top:14px">${codes.length ? codes.map((c, i) => `<div class="row"><span class="who ell"><b style="font-family:var(--font-head);letter-spacing:.08em">${esc(c.code)}</b><span class="sub">${esc(codeInfo(c))}</span></span><button class="icon-btn" data-copycode="${i}" aria-label="${esc(t('admin.copy'))}">${icon('link', 18)}</button><button class="icon-btn" data-delcode="${i}" aria-label="${esc(t('admin.remove'))}">${icon('trash', 18)}</button></div>`).join('') : emptyHtml(t('admin.none'))}</div>`;
+}
+function codeForm() {
+  let kind = 'coins', waifu = null;
+  const h = openSheet(`<h3>${esc(t('admin.newCode'))}</h3>
+    <div class="seg"><button data-k="coins" aria-pressed="true">${esc(t('admin.kind.coins'))}</button><button data-k="waifu" aria-pressed="false">${esc(t('admin.kind.waifu'))}</button></div>
+    <div class="field" data-for="coins"><label>${esc(t('admin.f.amount'))}</label><input class="input" data-f="amount" type="number" min="1" inputmode="numeric" value="1000"></div>
+    <div class="field" data-for="waifu" hidden><label>${esc(t('admin.f.pickWaifu'))}</label><input class="input" data-f="q" type="search" maxlength="40" placeholder="${esc(t('admin.catalogSearch'))}"><div id="cf-res" style="margin-top:8px"></div><div id="cf-sel" class="mute" style="margin-top:6px;font-weight:700"></div></div>
+    <div class="field"><label>${esc(t('admin.f.maxUses'))}</label><input class="input" data-f="max" type="number" min="0" inputmode="numeric" value="1"><small class="mute">${esc(t('admin.f.maxUsesHint'))}</small></div>
+    <div class="field"><label>${esc(t('admin.f.expires'))}</label><input class="input" data-f="exp" type="date"></div>
+    <div class="field"><label>${esc(t('admin.f.customCode'))}</label><input class="input" data-f="code" maxlength="20" autocapitalize="characters" placeholder="AUTO"></div>
+    <button class="pill big" data-save style="margin-top:12px">${esc(t('common.save'))}</button>`, { cls: 'full' });
+  const el = h.el, f = n => el.querySelector(`[data-f=${n}]`);
+  const sync = () => { el.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === kind))); el.querySelectorAll('[data-for]').forEach(d => { d.hidden = d.dataset.for !== kind; }); };
+  let timer;
+  f('q').oninput = e => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = e.target.value.trim(), box = el.querySelector('#cf-res');
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      try { const r = await api('/api/admin/catalog?q=' + encodeURIComponent(q)); box.innerHTML = r.items.map(c => `<div class="row" data-pick='${esc(JSON.stringify({ id: c.id, name: c.name }))}' role="button" tabindex="0">${thumb(c)}<span class="who ell">${esc(c.name)}<span class="sub">${esc(c.anime)} · #${esc(c.id)}</span></span></div>`).join(''); } catch (er) { fail(er); }
+    }, 350);
+  };
+  el.addEventListener('click', async e => {
+    const k = e.target.closest('[data-k]'); if (k) { kind = k.dataset.k; return sync(); }
+    const p = e.target.closest('[data-pick]');
+    if (p) { waifu = JSON.parse(p.dataset.pick); el.querySelector('#cf-sel').textContent = '✓ ' + waifu.name + ' #' + waifu.id; el.querySelector('#cf-res').innerHTML = ''; return; }
+    if (!e.target.closest('[data-save]')) return;
+    const exp = f('exp').value ? Math.floor(new Date(f('exp').value + 'T23:59:59').getTime() / 1000) : 0;
+    const bodyd = { kind, max_uses: Math.max(0, Math.floor(+f('max').value || 0)), expires_at: exp, code: f('code').value.trim() };
+    if (kind === 'coins') bodyd.amount = Math.floor(+f('amount').value); else { if (!waifu) return fail({ message: t('admin.f.pickWaifu') }); bodyd.waifu_id = waifu.id; }
+    try {
+      const r = await api('/api/admin/codes/create', bodyd);
+      try { await navigator.clipboard.writeText(r.code); } catch (er) { /* clipboard may be blocked */ }
+      hap('ok'); toast(t('admin.codeCreated', { code: r.code })); h.close(); codesView();
+    } catch (er) { fail(er); }
+  });
+}
+const VIEWS = { stats, shop, banners: bannersView, codes: codesView, users: userView, listings: () => listings(true), log };
 function show(k) {
   sub = k;
   root.querySelectorAll('[data-sub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sub === k)));
@@ -180,6 +226,15 @@ export function mount(el) {
     }
     if (T('[data-morecur]')) { shopPage++; return curShop(false); }
     if (T('[data-morel]')) { lPage++; return listings(false); }
+    if (T('[data-newcode]')) return codeForm();
+    const cc = T('[data-copycode]');
+    if (cc) { try { await navigator.clipboard.writeText(codes[+cc.dataset.copycode].code); toast(t('admin.copied')); } catch (er) { toast(codes[+cc.dataset.copycode].code); } return; }
+    const dc = T('[data-delcode]');
+    if (dc) {
+      const c = codes[+dc.dataset.delcode];
+      if (!await confirmSheet({ title: t('admin.remove'), text: c.code, yes: t('admin.remove'), danger: true })) return;
+      try { await api('/api/admin/codes/delete', { code: c.code }); toast(t('admin.done')); codesView(); } catch (er) { fail(er); } return;
+    }
     if (T('[data-newb]')) return bannerForm(null);
     const eb = T('[data-editb]'); if (eb) return bannerForm(banners[+eb.dataset.editb]);
     const db = T('[data-delb]');
