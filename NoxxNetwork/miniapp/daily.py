@@ -59,8 +59,10 @@ async def claim(uid: int) -> dict:
             raise ApiError("You already claimed today. Come back tomorrow!", 409, "already_claimed")
         prev = int((doc or {}).get("streak", 0)) if last == t - 1 else 0
         streak = prev + 1
-        reward = REWARDS[(streak - 1) % 7]
-        bonus = CYCLE_BONUS if streak % 7 == 0 else 0
+        from .events import perks
+        mult, _ = await perks()
+        reward = REWARDS[(streak - 1) % 7] * mult
+        bonus = (CYCLE_BONUS if streak % 7 == 0 else 0) * mult
         new = {"last_day": t, "streak": streak, "best": max(streak, int((doc or {}).get("best", 0))),
                "total": int((doc or {}).get("total", 0)) + 1, "updated_at": now()}
         try:
@@ -80,5 +82,5 @@ async def claim(uid: int) -> dict:
             else:
                 await daily_col.replace_one({"user_id": uid}, doc)
             raise ApiError("Could not give the reward. Try again.", 500)
-        return {"reward": reward, "bonus": bonus, "streak": streak, "balance": await get_balance(uid),
+        return {"reward": reward, "bonus": bonus, "streak": streak, "multiplier": mult, "balance": await get_balance(uid),
                 "daily": view({"user_id": uid, **new})}

@@ -66,7 +66,7 @@ def clean_url(value, allow_tab: bool = False) -> str:
     v = str(value or "").strip()
     if not v:
         return ""
-    if allow_tab and re.fullmatch(r"tab:(home|shop|market|games|ranks|profile)", v):
+    if allow_tab and re.fullmatch(r"tab:(home|shop|market|rewards|games|ranks|profile)", v):
         return v
     if _URL_RE.match(v):
         return v

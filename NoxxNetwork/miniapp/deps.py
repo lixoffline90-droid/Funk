@@ -2,7 +2,7 @@
 import os
 
 from NoxxNetwork import (  # noqa: F401
-    BOT_USERNAME, LOGGER, OWNER_ID, SUPPORT_CHAT, TOKEN, UPDATE_CHAT,
+    BOT_USERNAME, CHARA_CHANNEL_ID, LOGGER, OWNER_ID, SUPPORT_CHAT, TOKEN, UPDATE_CHAT,
     application, collection, db, sudo_users, user_collection,
 )
 
@@ -41,3 +41,11 @@ def is_admin(uid: int) -> bool:
     except (TypeError, ValueError):
         pass
     return str(uid) in {str(s) for s in (sudo_users or [])}
+
+wheel_col = db["webapp_wheel"]
+referrals_col = db["webapp_referrals"]
+ad_tickets_col = db["webapp_ad_tickets"]
+ad_stats_col = db["webapp_ad_stats"]
+wishlist_col = db["webapp_wishlist"]
+events_col = db["webapp_events"]
+sequences_col = db["sequences"]

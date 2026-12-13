@@ -6,6 +6,7 @@ import string
 
 from pymongo import ReturnDocument
 
+from . import wishlist
 from .deps import (LOGGER, MARKET_MAX_PRICE, MARKET_MIN_PRICE, MARKET_TAX_RATE, application, coins_col,
                    market_col, market_locks_col, market_stats_col, market_txn_col, user_collection)
 from .tiers import TIERS, card, tier_of
@@ -39,6 +40,9 @@ async def api_market(request):
     sort = request.query.get("sort", "new")
     tier = request.query.get("tier", "")
     flt: dict = {"status": "ACTIVE"}
+    wished = await wishlist.wished_ids(uid)
+    if request.query.get("wish") == "1":
+        flt["waifu_id"] = {"$in": list(wished) or ["-"]}
     if q:
         rx = {"$regex": re.escape(q), "$options": "i"}
         flt["$or"] = [{"waifu_name": rx}, {"waifu_anime": rx}, {"listing_id": q.upper()}, {"waifu_id": q}]
@@ -52,7 +56,8 @@ async def api_market(request):
     else:
         total = await market_col.count_documents(flt)
         rows = await market_col.find(flt).sort(order).skip((page - 1) * PAGE).limit(PAGE).to_list(PAGE)
-    return ok({"items": [market_item(r, uid) for r in rows], "page": page, "pages": pages(total, PAGE),
+    items = [{**market_item(r, uid), "wished": str(r.get("waifu_id")) in wished} for r in rows]
+    return ok({"items": items, "page": page, "pages": pages(total, PAGE),
                "total": total, "tax_rate": MARKET_TAX_RATE})
 
 

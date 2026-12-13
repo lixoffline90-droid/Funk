@@ -3,11 +3,17 @@ import re
 
 from pymongo import ReturnDocument
 
+from . import events, wishlist
 from .deps import LOGGER, coins_col, collection, shop_items, shop_purchases, user_collection
 from .tiers import card
 from .util import ApiError, body, now, ok, page_arg, pages, text_arg, user_lock
 
 PAGE = 20
+
+
+def _price(item: dict, disc: int) -> int:
+    p = int(item.get("price", 0))
+    return max(1, p - p * disc // 100) if disc else p
 
 
 async def api_shop(request):
@@ -25,9 +31,11 @@ async def api_shop(request):
     if ids:
         doc = await user_collection.find_one({"id": uid}, {"characters.id": 1}) or {}
         owned = {str(c.get("id")) for c in doc.get("characters", [])} & set(ids)
-    items = [{**card({**r, "id": r["waifu_id"]}), "price": int(r.get("price", 0)), "owned": r["waifu_id"] in owned}
-             for r in rows]
-    return ok({"items": items, "page": page, "total": total, "pages": pages(total, PAGE)})
+    _, disc = await events.perks()
+    wished = await wishlist.wished_ids(uid)
+    items = [{**card({**r, "id": r["waifu_id"]}), "price": _price(r, disc), "orig_price": int(r.get("price", 0)),
+              "owned": r["waifu_id"] in owned, "wished": r["waifu_id"] in wished} for r in rows]
+    return ok({"items": items, "page": page, "total": total, "pages": pages(total, PAGE), "discount": disc})
 
 
 async def api_shop_buy(request):
@@ -43,7 +51,8 @@ async def api_shop_buy(request):
         char = await collection.find_one({"id": wid})
         if not char:
             raise ApiError("This waifu is no longer available.", 404)
-        price = int(item["price"])
+        _, disc = await events.perks()
+        price = _price(item, disc)
         paid = await coins_col.find_one_and_update(
             {"user_id": uid, "coins": {"$gte": price}}, {"$inc": {"coins": -price}},
             return_document=ReturnDocument.AFTER)

@@ -8,9 +8,10 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pymongo.errors import PyMongoError
 
-from . import admin, daily, games, market, profile, redeem, session, shop
+from . import admin, adminchars, daily, events, games, market, profile, redeem, rewards, session, shop, wishlist
 from .deps import (LOGGER, TOKEN, WEBROOT, browser_tokens_col, redeem_col, coins_col, badges_col, banned_users_col, banners_col, daily_col, is_admin,
-                   market_col, mines_col, settings_col, shop_items, shop_purchases)
+                   market_col, mines_col, settings_col, shop_items, shop_purchases, wheel_col, referrals_col, ad_stats_col,
+                   ad_tickets_col, wishlist_col, events_col)
 from .util import ApiError, RateLimiter
 
 import os
@@ -19,8 +20,12 @@ READ_LIMITER = RateLimiter(int(os.getenv("API_READ_LIMIT", "120")))
 WRITE_LIMITER = RateLimiter(int(os.getenv("API_WRITE_LIMIT", "40")))
 _ban_cache: dict[int, tuple[float, bool]] = {}
 
-CSP = ("default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; base-uri 'none'; "
+ADS_ON = bool(os.getenv("ADSGRAM_BLOCK_ID", "").strip())
+_ADS = " https://sad.adsgram.ai https://*.adsgram.ai" if ADS_ON else ""
+CSP = ("default-src 'self'; script-src 'self' https://telegram.org" + _ADS + "; "
+       "frame-src" + (_ADS or " 'none'") + "; media-src 'self' https:; "
+       "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'" + _ADS + "; base-uri 'none'; "
        "form-action 'none'; frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org")
 
 
@@ -38,7 +43,12 @@ def verify_init_data(init_data: str, max_age: int = 86400):
         if time.time() - int(pairs.get("auth_date", 0)) > max_age:
             return None
         user = json.loads(pairs["user"])
-        return user if isinstance(user, dict) and isinstance(user.get("id"), int) else None
+        if not (isinstance(user, dict) and isinstance(user.get("id"), int)):
+            return None
+        sp = pairs.get("start_param", "")
+        if sp:
+            user["_start"] = sp[:64]
+        return user
     except Exception:
         return None
 
@@ -90,7 +100,7 @@ async def secure_mw(request: web.Request, handler):
 async def auth_mw(request: web.Request, handler):
     if not request.path.startswith("/api/"):
         return await handler(request)
-    if request.path == "/api/auth/browser":                       # token exchange: no credentials yet
+    if request.path in ("/api/auth/browser", "/api/ads/adsgram"):    # no Telegram credentials (token exchange / ad callback)
         return await handler(request)
     user = verify_init_data(request.headers.get("X-Init-Data", ""))
     if not user and request.headers.get("X-Session"):
@@ -128,7 +138,7 @@ def _load_static(rel: str):
     if hit:
         return hit
     if rel == "css/all.css":
-        parts = ["base", "themes", "layout", "components", "cards", "views"]
+        parts = ["base", "themes", "layout", "components", "cards", "views", "rewards"]
         raw = "\n".join(open(os.path.join(WEBROOT, "css", p + ".css"), encoding="utf-8").read() for p in parts).encode()
         _STATIC[rel] = _pack(raw, "text/css")
         return _STATIC[rel]
@@ -177,7 +187,7 @@ async def health(request):
 
 
 def build_app() -> web.Application:
-    app = web.Application(middlewares=[secure_mw, auth_mw], client_max_size=64 * 1024)
+    app = web.Application(middlewares=[secure_mw, auth_mw], client_max_size=1024 * 1024)
     g, p = web.get, web.post
     app.add_routes([
         g("/", index), g("/health", health),
@@ -204,6 +214,16 @@ def build_app() -> web.Application:
         p("/api/auth/browser", session.api_auth_browser),
         g("/api/admin/codes", redeem.api_codes), p("/api/admin/codes/create", redeem.api_code_create),
         p("/api/admin/codes/delete", redeem.api_code_delete),
+        g("/api/rewards", rewards.api_rewards), g("/api/wheel", rewards.api_wheel), p("/api/wheel/spin", rewards.api_wheel_spin),
+        g("/api/referral", rewards.api_referral),
+        g("/api/ads/state", rewards.api_ads_state), p("/api/ads/start", rewards.api_ads_start), p("/api/ads/claim", rewards.api_ads_claim),
+        g("/api/ads/adsgram", rewards.api_ads_callback),
+        p("/api/share/card", rewards.api_share_card),
+        g("/api/wishlist", wishlist.api_wishlist), p("/api/wishlist/toggle", wishlist.api_wishlist_toggle),
+        g("/api/characters", wishlist.api_characters),
+        g("/api/admin/events", events.api_events), p("/api/admin/events/save", events.api_event_save),
+        p("/api/admin/events/delete", events.api_event_delete),
+        g("/api/admin/chars", adminchars.api_chars), p("/api/admin/chars/save", adminchars.api_char_save),
     ])
     app.router.add_get("/{sub:(css|js|lang|assets)}/{path:.+}", static_file)
     return app
@@ -220,6 +240,14 @@ async def _indexes():
         (redeem_col, "code", {"unique": True}),
         (browser_tokens_col, "h", {"unique": True}),
         (coins_col, "user_id", {}),
+        (wheel_col, "user_id", {"unique": True}),
+        (referrals_col, "invited_id", {"unique": True}),
+        (referrals_col, [("referrer_id", 1), ("created_at", -1)], {}),
+        (ad_stats_col, [("user_id", 1), ("day", 1)], {"unique": True}),
+        (ad_tickets_col, "token", {"unique": True}),
+        (ad_tickets_col, "created_at", {"expireAfterSeconds": 3600}),
+        (wishlist_col, "user_id", {"unique": True}),
+        (events_col, "id", {"unique": True}),
         (coins_col, [("coins", -1)], {}),
         (market_col, [("seller_id", 1), ("status", 1)], {}),
         (market_col, [("buyer_id", 1), ("status", 1)], {}),

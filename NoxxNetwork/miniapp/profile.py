@@ -3,8 +3,8 @@ import asyncio
 import re
 import time
 
-from . import badges, daily
-from .deps import (BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
+from . import badges, daily, events, rewards
+from .deps import (LOGGER, BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
                    daily_col, is_admin, market_col, market_locks_col, settings_col, user_collection)
 from .games import mines_config
 from .tiers import card
@@ -51,6 +51,15 @@ async def api_me(request):
         daily.get_view(uid),
         badges.stored_views(uid),
     )
+    ref = None
+    sp = u.get("_start", "")
+    if sdoc is None and sp.startswith("ref_") and sp[4:].isdigit():
+        try:
+            ref = await rewards.try_claim_referral(uid, int(sp[4:]), clean_str(u.get("first_name"), 40))
+        except Exception as exc:
+            LOGGER.warning("[webapp] referral failed: %s", exc)
+        if ref:
+            bal = await get_balance(uid)
     sett = _settings_view(sdoc)
     rank, fav, _ = await asyncio.gather(
         coins_col.count_documents({"coins": {"$gt": bal}}),
@@ -72,6 +81,7 @@ async def api_me(request):
         "settings": sett, "favourites": fav, "daily": d_view,
         "badges": badges.summary(views), "pinned": _pinned(views, sett["pinned_badges"]),
         "mines": mines_config(),
+        "referral_bonus": ref["invited_reward"] if ref else 0,
     })
 
 
@@ -164,16 +174,17 @@ async def api_home(request):
     from .market import market_item          # local import avoids a cycle
     t = int(time.time())
     uid = request["user"]["id"]
-    rows, latest, d_view, n_users, n_waifus = await asyncio.gather(
+    rows, latest, d_view, n_users, n_waifus, evs = await asyncio.gather(
         banners_col.find({"active": True, "$or": [{"expires_at": 0}, {"expires_at": {"$gt": t}},
                                                    {"expires_at": None}]}).sort("order", 1).to_list(10),
         market_col.find({"status": "ACTIVE"}).sort("created_at", -1).limit(6).to_list(6),
         daily.get_view(uid),
         user_collection.estimated_document_count(),
         collection.estimated_document_count(),
+        events.home_events(),
     )
     banners = [{k: r.get(k, "") for k in ("id", "title", "subtitle", "img", "link", "cta", "accent")} for r in rows]
-    return ok({"banners": banners, "daily": d_view,
+    return ok({"banners": banners, "daily": d_view, "events": evs,
                "stats": {"users": n_users, "waifus_total": n_waifus},
                "latest_market": [market_item(r, uid) for r in latest]})
 
