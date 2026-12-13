@@ -19,6 +19,7 @@ fake.collection = _db["anime_characters_lol"]
 fake.user_collection = _db["user_collection_lmaoooo"]
 fake.LOGGER = logging.getLogger("t")
 fake.TOKEN, fake.OWNER_ID, fake.sudo_users = TOKEN, OWNER, [str(SUDO)]
+fake.CHARA_CHANNEL_ID = -100123
 fake.BOT_USERNAME = fake.SUPPORT_CHAT = fake.UPDATE_CHAT = "x"
 fake.application = types.SimpleNamespace(bot=types.SimpleNamespace(send_message=lambda *a, **k: _noop()))
 async def _noop(): return None
@@ -29,9 +30,10 @@ from NoxxNetwork.miniapp import server  # noqa: E402
 from NoxxNetwork.miniapp.deps import coins_col  # noqa: E402
 
 
-def init_data(uid, name="U", token=TOKEN, age=0):
+def init_data(uid, name="U", token=TOKEN, age=0, start=None):
     user = json.dumps({"id": uid, "first_name": name, "username": f"u{uid}"})
     pairs = {"auth_date": str(int(time.time()) - age), "user": user}
+    if start: pairs["start_param"] = start
     check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
     secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
     pairs["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
@@ -49,6 +51,7 @@ async def cli():
     await fake.user_collection.insert_one({"id": ALICE, "first_name": "Alice", "username": "u100", "characters": [dict(chars[0]), dict(chars[1])]})
     await fake.user_collection.insert_one({"id": BOB, "first_name": "Bob", "username": "u200", "characters": [dict(chars[2])]})
     await coins_col.insert_many([{"user_id": ALICE, "coins": 5000}, {"user_id": BOB, "coins": 100000}])
+    await server._indexes()
     c = TestClient(TestServer(server.build_app()))
     await c.start_server()
     yield c
@@ -286,3 +289,96 @@ async def test_effects_and_fullscreen_settings(cli):
     assert (await post(cli, "/api/settings", {"fx": "disco"}))[0] == 400
     assert (await post(cli, "/api/settings", {"fullscreen": True}))[1]["settings"]["fullscreen"] is True
     assert (await get(cli, "/api/me"))[1]["settings"]["fullscreen"] is True
+
+
+async def test_wheel(cli):
+    s, d = await get(cli, "/api/wheel"); assert d["can_spin"] and 0 in d["prizes"]
+    s, d = await post(cli, "/api/wheel/spin"); assert s == 200 and d["amount"] == d["wheel"]["prizes"][d["index"]]
+    assert d["balance"] == 5000 + d["amount"] and not d["wheel"]["can_spin"]
+    assert (await post(cli, "/api/wheel/spin"))[0] == 409
+
+
+async def test_referral(cli):
+    CAROL = 300
+    r = await cli.get("/api/me", headers={"X-Init-Data": init_data(CAROL, start="ref_%d" % ALICE)}); me = await r.json()
+    assert r.status == 200 and me["balance"] == 500 and me["referral_bonus"] == 500
+    s, d = await get(cli, "/api/referral"); assert d["invited"] == 1 and d["earned"] == 1000
+    assert (await get(cli, "/api/me", ALICE))[1]["balance"] == 6000
+    # second open / self referral / existing user -> nothing
+    await cli.get("/api/me", headers={"X-Init-Data": init_data(CAROL, start="ref_%d" % ALICE)})
+    await cli.get("/api/me", headers={"X-Init-Data": init_data(ALICE, start="ref_%d" % ALICE)})
+    r = await cli.get("/api/me", headers={"X-Init-Data": init_data(BOB, start="ref_%d" % ALICE)}); assert (await r.json())["balance"] == 100000
+    assert (await get(cli, "/api/referral"))[1]["invited"] == 1
+    # unknown referrer
+    r = await cli.get("/api/me", headers={"X-Init-Data": init_data(400, start="ref_999999")}); assert (await r.json())["balance"] == 0
+
+
+async def test_watch_and_earn(cli):
+    from NoxxNetwork.miniapp import rewards
+    rewards.ADS_BLOCK, rewards.ADS_MIN_WATCH, rewards.ADS_COOLDOWN, rewards.ADS_DAILY = "blk", 0, 0, 2
+    s, d = await get(cli, "/api/ads/state"); assert d["enabled"] and d["reward"] == 200 and d["remaining"] == 2
+    assert (await post(cli, "/api/ads/claim", {"ticket": "fake"}))[0] == 409          # no ticket
+    for i in range(2):
+        s, t = await post(cli, "/api/ads/start"); assert s == 200
+        s, d = await post(cli, "/api/ads/claim", {"ticket": t["ticket"]}); assert s == 200 and d["reward"] == 200
+        assert (await post(cli, "/api/ads/claim", {"ticket": t["ticket"]}))[0] == 409  # single use
+    assert (await get(cli, "/api/me"))[1]["balance"] == 5400
+    assert (await post(cli, "/api/ads/start"))[0] == 409                               # daily cap
+    rewards.ADS_MIN_WATCH, rewards.ADS_DAILY = 30, 10
+    await rewards.ad_stats_col.delete_many({})
+    s, t = await post(cli, "/api/ads/start"); assert (await post(cli, "/api/ads/claim", {"ticket": t["ticket"]}))[0] == 409   # too fast
+    rewards.ADS_BLOCK = ""
+    assert (await post(cli, "/api/ads/start"))[0] == 503
+
+
+async def test_wishlist_events_shop(cli):
+    await post(cli, "/api/admin/shop/add", {"id": "4", "price": 1000}, OWNER)
+    s, d = await post(cli, "/api/wishlist/toggle", {"id": "4"}); assert d["wished"] is True
+    assert (await post(cli, "/api/wishlist/toggle", {"id": "nope"}))[0] == 404
+    assert [c["id"] for c in (await get(cli, "/api/wishlist"))[1]["items"]] == ["4"]
+    assert (await get(cli, "/api/shop"))[1]["items"][0]["wished"] is True
+    s, d = await get(cli, "/api/characters?q=char"); assert d["total"] == 6
+    t = int(time.time())
+    ev = {"title": "Festival", "starts_at": t - 10, "ends_at": t + 3600, "daily_multiplier": 2, "shop_discount": 50}
+    assert (await post(cli, "/api/admin/events/save", ev, ALICE))[0] == 403
+    s, d = await post(cli, "/api/admin/events/save", ev, OWNER); assert s == 200
+    assert (await post(cli, "/api/admin/events/save", {**ev, "daily_multiplier": 9}, OWNER))[0] == 400
+    assert len((await get(cli, "/api/home"))[1]["events"]) == 1
+    item = (await get(cli, "/api/shop"))[1]["items"][0]; assert item["price"] == 500 and item["orig_price"] == 1000
+    s, d = await post(cli, "/api/shop/buy", {"id": "4"}); assert s == 200 and d["balance"] == 4500      # charged discounted price
+    s, d = await post(cli, "/api/daily/claim"); assert d["reward"] == 1000 and d["multiplier"] == 2
+    await post(cli, "/api/admin/events/delete", {"id": (await get(cli, "/api/admin/events", OWNER))[1]["items"][0]["id"]}, OWNER)
+    assert (await get(cli, "/api/home"))[1]["events"] == []
+
+
+async def test_market_wish_filter(cli):
+    await post(cli, "/api/market/sell", {"waifu_id": "3", "price": 700}, BOB)
+    await post(cli, "/api/wishlist/toggle", {"id": "3"})
+    s, d = await get(cli, "/api/market?wish=1"); assert d["total"] == 1 and d["items"][0]["wished"] is True
+    await post(cli, "/api/wishlist/toggle", {"id": "3"})
+    assert (await get(cli, "/api/market?wish=1"))[1]["total"] == 0
+
+
+async def test_admin_characters(cli):
+    assert (await get(cli, "/api/admin/chars", ALICE))[0] == 403
+    s, d = await get(cli, "/api/admin/chars?q=char2", SUDO); assert d["total"] == 1 and len(d["rarities"]) >= 20
+    new = {"img": "https://x/z.png", "name": "rem-chan", "anime": "re-zero", "rarity": 2}
+    assert (await post(cli, "/api/admin/chars/save", {**new, "img": "javascript:alert(1)"}, SUDO))[0] == 400
+    assert (await post(cli, "/api/admin/chars/save", {**new, "rarity": 999}, SUDO))[0] == 400
+    s, d = await post(cli, "/api/admin/chars/save", new, SUDO); assert s == 200 and d["item"]["name"] == "Rem Chan" and d["item"]["anime"] == "Re Zero"
+    cid = d["item"]["id"]
+    s, d2 = await post(cli, "/api/admin/chars/save", new, OWNER); assert int(d2["item"]["id"]) == int(cid) + 1       # sequence advances
+    s, d = await post(cli, "/api/admin/chars/save", {"id": cid, "name": "Rem", "rarity": 13}, SUDO)
+    assert s == 200 and d["item"]["name"] == "Rem" and d["item"]["tier"] == "legendary"
+    assert (await post(cli, "/api/admin/chars/save", {"id": "zzz", "name": "x"}, SUDO))[0] == 404
+    assert (await post(cli, "/api/admin/chars/save", {"id": cid}, SUDO))[0] == 400
+
+
+async def test_share_card(cli):
+    import base64
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 2000
+    sent = []
+    async def send_photo(**kw): sent.append(kw)
+    fake.application.bot.send_photo = send_photo
+    s, d = await post(cli, "/api/share/card", {"image": "data:image/png;base64," + base64.b64encode(png).decode()}); assert s == 200 and sent
+    assert (await post(cli, "/api/share/card", {"image": base64.b64encode(b"nope" * 500).decode()}))[0] == 400
