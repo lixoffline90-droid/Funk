@@ -35,8 +35,38 @@
 @keyframes ringflow{0%{background-position:0% 50%}100%{background-position:300% 50%}}
 @keyframes glowp{0%,100%{opacity:.35}50%{opacity:.85}}
 @keyframes shine{0%,55%{background-position:150% 0}100%{background-position:-60% 0}}
-html[data-fx=lite] .card,html[data-fx=lite] .card::after,html[data-fx=lite] .shine{animation:none!important}
-html[data-fx=lite] .card:not(.tier-common)::after{opacity:.35}
+html[data-fx=lite] .card:not([data-fx-demo] .card),html[data-fx=lite] .card:not([data-fx-demo] .card)::after,html[data-fx=lite] .shine:not([data-fx-demo] .shine){animation:none!important}
+html[data-fx=lite] .card:not(.tier-common):not([data-fx-demo] .card)::after{opacity:.35}
+[data-fx-demo=lite] .card,[data-fx-demo=lite] .card::after,[data-fx-demo=lite] .shine{animation:none!important}
+[data-fx-demo=lite] .card:not(.tier-common)::after{opacity:.3}
 @media (prefers-reduced-motion:reduce){.card,.card::after,.shine{animation:none!important}}
 .rail{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:4px 16px 12px;scroll-snap-type:x proximity}
 .rail .card{flex:none;width:128px;scroll-snap-align:start}
+
+/* ---------- effect styles (html[data-fx] = global, [data-fx-demo] = preview tiles in Settings) ---------- */
+@property --ang{syntax:'<angle>';initial-value:0deg;inherits:false}
+/* shimmer: glossy light sweep, calm static glow */
+:is(html[data-fx=shimmer],[data-fx-demo=shimmer]) .card,:is(html[data-fx=shimmer],[data-fx-demo=shimmer]) .card::after{animation:none!important}
+:is(html[data-fx=shimmer],[data-fx-demo=shimmer]) .card:not(.tier-common)::after{opacity:.4}
+:is(html[data-fx=shimmer],[data-fx-demo=shimmer]) .card:not(.tier-common) .shine{opacity:1;background:linear-gradient(115deg,transparent 34%,rgba(255,255,255,.55) 50%,transparent 66%);background-size:260% 100%;animation:shine 3s ease-in-out infinite}
+/* sparkle: twinkling stars (opacity only = cheap) */
+:is(html[data-fx=sparkle],[data-fx-demo=sparkle]) .card,:is(html[data-fx=sparkle],[data-fx-demo=sparkle]) .card::after{animation:none!important}
+:is(html[data-fx=sparkle],[data-fx-demo=sparkle]) .card:not(.tier-common)::after{opacity:.5}
+:is(html[data-fx=sparkle],[data-fx-demo=sparkle]) .card:not(.tier-common) .card-in::before,:is(html[data-fx=sparkle],[data-fx-demo=sparkle]) .card:not(.tier-common)::before{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;opacity:.2;animation:twinkle 2.4s ease-in-out infinite;
+ background:radial-gradient(circle,#fff 0 1.6px,transparent 2.6px) 12% 18%/41px 49px,radial-gradient(circle,#fff 0 1px,transparent 2px) 68% 58%/57px 43px,radial-gradient(circle,var(--glow) 0 1.8px,transparent 3.4px) 38% 82%/47px 53px,radial-gradient(circle,#fff 0 1.2px,transparent 2.2px) 88% 12%/63px 59px}
+:is(html[data-fx=sparkle],[data-fx-demo=sparkle]) .card:not(.tier-common)::before{inset:2px;border-radius:18px;animation-delay:1.2s;background-position:60% 30%,20% 70%,85% 45%,30% 10%}
+@keyframes twinkle{0%,100%{opacity:.12}50%{opacity:1}}
+/* ring: rotating gradient border */
+:is(html[data-fx=ring],[data-fx-demo=ring]) .card:not(.tier-common){background:conic-gradient(from var(--ang),var(--glow),transparent 22%,var(--glow) 50%,transparent 72%,var(--glow));animation:spin 3.4s linear infinite!important}
+:is(html[data-fx=ring],[data-fx-demo=ring]) .card:not(.tier-common)::after{animation:none!important;opacity:.35}
+:is(html[data-fx=ring],[data-fx-demo=ring]) .shine{animation:none!important;opacity:0!important}
+@keyframes spin{to{--ang:360deg}}
+@media (prefers-reduced-motion:reduce){.card::before,.card-in::before{animation:none!important}}
+
+/* image placeholder: soft shimmer until the picture arrives, then fade in */
+.card-art{background:linear-gradient(100deg,var(--surface) 30%,color-mix(in srgb,var(--line) 60%,var(--surface)) 50%,var(--surface) 70%);background-size:250% 100%;animation:imgsk 1.3s linear infinite}
+.card-art img{opacity:0;transition:opacity .35s;animation:imgshow 0s 5s forwards}
+.card-art img.ld{opacity:1}
+@keyframes imgsk{to{background-position:-150% 0}}
+@keyframes imgshow{to{opacity:1}}
+html[data-fx=lite] .card-art{animation:none}

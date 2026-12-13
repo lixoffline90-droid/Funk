@@ -1,4 +1,4 @@
-#app{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;padding-top:env(safe-area-inset-top,0px)}
+#app{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;padding-top:var(--sat)}
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;background:linear-gradient(var(--bg) 70%,transparent);backdrop-filter:blur(6px)}
 .brand{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
 .brand-mark{flex:none;width:32px;height:32px;border-radius:11px;background:var(--hero);display:grid;place-items:center;color:var(--on-hero)}
@@ -6,10 +6,10 @@
 .brand b{font-family:var(--font-head);font-size:15px;letter-spacing:-.01em}
 .bal{flex:none;display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-weight:800;font-size:14px}
 .bal svg{width:16px;height:16px;color:var(--accent2)}
-#views{padding:4px 16px calc(96px + env(safe-area-inset-bottom,0px))}
+#views{padding:4px 16px calc(96px + var(--sab))}
 .view{animation:vin .28s ease both}
 @keyframes vin{from{opacity:0;transform:translateY(8px)}}
-.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);z-index:30;display:flex;justify-content:space-between;gap:2px;padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px));background:var(--nav);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);z-index:30;display:flex;justify-content:space-between;gap:2px;padding:7px 8px calc(7px + var(--sab));background:var(--nav);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
 .nav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border-radius:14px;color:var(--mute);font-size:10px;font-weight:700;transition:color .2s,background .2s}
 .nav button svg{width:22px;height:22px;transition:transform .25s}
 .nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -26,8 +26,8 @@
 .sheet-wrap.on .sheet-bg{opacity:1}
 .sheet-wrap.on .sheet{transform:none}
 .grab{flex:none;width:42px;height:5px;border-radius:9px;background:var(--line);margin:9px auto 4px}
-.sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:8px 18px calc(22px + env(safe-area-inset-bottom,0px))}
-#toasts{position:fixed;left:0;right:0;top:calc(10px + env(safe-area-inset-top,0px));z-index:90;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:8px 18px calc(22px + var(--sab))}
+#toasts{position:fixed;left:0;right:0;top:calc(10px + var(--sat));z-index:90;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 .toast{max-width:min(92vw,420px);padding:11px 16px;border-radius:16px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:14px;box-shadow:var(--shadow);animation:tin .3s ease both}
 .toast.err{background:var(--danger);color:#fff}
 .toast.out{opacity:0;transform:translateY(-8px);transition:.3s}

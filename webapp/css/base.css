@@ -1,5 +1,7 @@
+/* Telegram fullscreen adds --sa-top/--sa-bottom (set from JS); env() covers browsers/notches */
+:root{--sat:calc(env(safe-area-inset-top,0px) + var(--sa-top,0px));--sab:calc(env(safe-area-inset-bottom,0px) + var(--sa-bottom,0px))}
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:var(--sat)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Manrope,'Noto Sans Devanagari',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none;transition:background .3s,color .3s}
 h1,h2,h3,h4,p{margin:0}
 h1,h2,h3{font-family:var(--font-head);font-weight:700;letter-spacing:-.01em;line-height:1.2}
