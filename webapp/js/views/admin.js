@@ -4,9 +4,10 @@ import { S } from '../state.js';
 import { t, num, ago } from '../i18n.js';
 import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confirmSheet, safeUrl, money } from '../ui.js';
 import { slideHtml } from './home.js';
+import { eventsView, charsView, bindExt } from './admin_ext.js';
 
-const SUBS = ['stats', 'shop', 'banners', 'codes', 'users', 'listings', 'log'];
-const SUB_IC = { stats: 'chart', shop: 'shop', banners: 'image', codes: 'gift', users: 'users', listings: 'tag', log: 'list' };
+const SUBS = ['stats', 'shop', 'banners', 'events', 'chars', 'codes', 'users', 'listings', 'log'];
+const SUB_IC = { stats: 'chart', shop: 'shop', banners: 'image', events: 'sparkle', chars: 'plus', codes: 'gift', users: 'users', listings: 'tag', log: 'list' };
 let sub = 'stats', root = null;
 const body = () => root.querySelector('#ad-body');
 const retryable = (fn, e) => { body().innerHTML = errorHtml(e); body().querySelector('[data-act=retry]').onclick = fn; };
@@ -205,7 +206,7 @@ function codeForm() {
     } catch (er) { fail(er); }
   });
 }
-const VIEWS = { stats, shop, banners: bannersView, codes: codesView, users: userView, listings: () => listings(true), log };
+const VIEWS = { stats, shop, banners: bannersView, events: () => eventsView(body()), chars: () => charsView(body()), codes: codesView, users: userView, listings: () => listings(true), log };
 function show(k) {
   sub = k;
   root.querySelectorAll('[data-sub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sub === k)));
@@ -249,5 +250,6 @@ export function mount(el) {
       try { await api('/api/admin/listing/cancel', { listing_id: lc.dataset.lc }); toast(t('admin.done')); listings(true); } catch (er) { fail(er); }
     }
   };
+  bindExt(root.querySelector('#ad-body'));
   show(sub);
 }

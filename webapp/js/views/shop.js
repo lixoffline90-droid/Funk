@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { S, setBalance } from '../state.js';
 import { t, num } from '../i18n.js';
+import { bindWishBtn, wishBtnHtml } from './wishlist.js';
 import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confetti, money } from '../ui.js';
 
 let st = { q: '', page: 1, pages: 1, items: [], timer: null };
@@ -9,9 +10,11 @@ export function itemSheet(it, onBought) {
   const afford = S.me.balance >= it.price;
   const h = openSheet(`<div class="detail">${cardHtml(it, { cls: 'big', tagR: it.owned ? t('shop.owned') : '', tagRCls: 'ok' })}
     <div class="detail-i"><h3>${esc(it.name)}</h3><p class="mute">${esc(it.anime)} · ${esc(it.rarity)}</p>
-    <div class="kv"><span>${esc(t('shop.price'))}</span><b>${icon('coin', 14)} ${num(it.price)}</b></div>
+    <div class="kv"><span>${esc(t('shop.price'))}</span><b>${it.orig_price > it.price ? `<s class="mute">${num(it.orig_price)}</s> ` : ''}${icon('coin', 14)} ${num(it.price)}</b></div>
     <div class="kv"><span>${esc(t('common.balance'))}</span><b>${icon('coin', 14)} <span data-bal>${num(S.me.balance)}</span></b></div>
-    <button class="pill big" data-buy style="margin-top:14px" ${it.owned || !afford ? 'disabled' : ''}>${it.owned ? esc(t('shop.owned')) : afford ? esc(t('shop.buy', { n: num(it.price) })) : esc(t('err.insufficient_funds'))}</button></div></div>`);
+    <div style="margin-top:12px">${wishBtnHtml(it)}</div>
+    <button class="pill big" data-buy style="margin-top:10px" ${it.owned || !afford ? 'disabled' : ''}>${it.owned ? esc(t('shop.owned')) : afford ? esc(t('shop.buy', { n: num(it.price) })) : esc(t('err.insufficient_funds'))}</button></div></div>`);
+  bindWishBtn(h.el, it, () => { if (onBought) onBought(it, true); });
   h.el.querySelector('[data-buy]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
     try {
@@ -25,7 +28,7 @@ export function itemSheet(it, onBought) {
 }
 function gridHtml() {
   if (!st.items.length) return emptyHtml(t('shop.empty'));
-  return `<div class="grid2">${st.items.map((it, i) => cardHtml(it, { price: it.price, attrs: `data-i="${i}"`, tagR: it.owned ? t('shop.owned') : '', tagRCls: 'ok' })).join('')}</div>
+  return `<div class="grid2">${st.items.map((it, i) => cardHtml(it, { price: it.price, orig: it.orig_price, attrs: `data-i="${i}"`, tagR: it.owned ? t('shop.owned') : '', tagRCls: 'ok' })).join('')}</div>
     ${st.page < st.pages ? `<button class="pill ghost more" data-more>${esc(t('common.more'))}</button>` : ''}`;
 }
 async function load(root, reset) {

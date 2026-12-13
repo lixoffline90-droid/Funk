@@ -3,10 +3,11 @@ import { S, setBalance } from '../state.js';
 import { t, num, ago } from '../i18n.js';
 import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confetti, confirmSheet } from '../ui.js';
 import { openPicker } from './picker.js';
+import { bindWishBtn, wishBtnHtml } from './wishlist.js';
 
 const TIERS = ['', 'common', 'rare', 'epic', 'legendary', 'mythic', 'event'];
 const SORTS = ['new', 'price_asc', 'price_desc'];
-let st = { sub: 'browse', q: '', sort: 'new', tier: '', page: 1, pages: 1, items: [], tax: 0.05, timer: null };
+let st = { sub: 'browse', q: '', sort: 'new', tier: '', wish: false, page: 1, pages: 1, items: [], tax: 0.05, timer: null };
 let mine = null;
 
 const tax = p => Math.round(p * (st.tax || S.me.market_tax || 0.05));
@@ -18,9 +19,11 @@ function itemSheet(m, root) {
     <div class="kv"><span>${esc(t('market.price'))}</span><b>${icon('coin', 14)} ${num(m.price)}</b></div>
     <div class="kv"><span>${esc(t('market.seller'))}</span><b>${esc(m.seller.name)}</b></div>
     <div class="kv"><span>${esc(t('market.listed'))}</span><b>${esc(ago(m.created_at))}</b></div>
+    ${mineL ? '' : `<div style="margin-top:12px">${wishBtnHtml(m.card)}</div>`}
     ${mineL ? `<button class="pill danger big" data-cancel style="margin-top:14px">${esc(t('market.cancel'))}</button>`
       : `<button class="pill big" data-buy style="margin-top:14px" ${S.me.balance < m.price ? 'disabled' : ''}>${S.me.balance < m.price ? esc(t('err.insufficient_funds')) : esc(t('market.buy', { n: num(m.price) }))}</button>`}
     </div></div>`);
+  if (!mineL) bindWishBtn(h.el, m.card, c => { m.wished = c.wished; const b = root.querySelector('#m-list'); if (b && st.sub === 'browse') b.innerHTML = listHtml(); });
   const buy = h.el.querySelector('[data-buy]'), can = h.el.querySelector('[data-cancel]');
   if (buy) buy.onclick = async () => {
     buy.disabled = true;
@@ -67,18 +70,18 @@ function sellFlow(root) {
 function browseHtml() {
   return `<div class="search">${icon('search')}<input class="input" id="mq" type="search" maxlength="40" value="${esc(st.q)}" placeholder="${esc(t('common.search'))}" aria-label="${esc(t('common.search'))}"></div>
     <div class="chips" role="group" aria-label="${esc(t('market.sort'))}">${SORTS.map(s => `<button class="chip" data-sort="${s}" aria-pressed="${st.sort === s}">${esc(t('market.sort.' + s))}</button>`).join('')}</div>
-    <div class="chips" role="group">${TIERS.map(x => `<button class="chip" data-tier="${x}" aria-pressed="${st.tier === x}">${esc(x ? t('ct.' + x) : t('market.allTiers'))}</button>`).join('')}</div>
+    <div class="chips" role="group"><button class="chip" data-wishf aria-pressed="${st.wish}">♥ ${esc(t('wish.filter'))}</button>${TIERS.map(x => `<button class="chip" data-tier="${x}" aria-pressed="${st.tier === x}">${esc(x ? t('ct.' + x) : t('market.allTiers'))}</button>`).join('')}</div>
     <div id="m-list"></div>`;
 }
 function listHtml() {
   if (!st.items.length) return emptyHtml(t('market.empty'));
-  return `<div class="grid2">${st.items.map((m, i) => cardHtml(m.card, { price: m.price, attrs: `data-i="${i}"`, tagR: m.mine ? t('market.mineTag') : '', tagRCls: 'warm' })).join('')}</div>${st.page < st.pages ? `<button class="pill ghost more" data-more>${esc(t('common.more'))}</button>` : ''}`;
+  return `<div class="grid2">${st.items.map((m, i) => cardHtml({ ...m.card, wished: m.wished }, { price: m.price, attrs: `data-i="${i}"`, tagR: m.mine ? t('market.mineTag') : '', tagRCls: 'warm' })).join('')}</div>${st.page < st.pages ? `<button class="pill ghost more" data-more>${esc(t('common.more'))}</button>` : ''}`;
 }
 async function load(root, reset) {
   const box = root.querySelector('#m-list'); if (!box) return;
   if (reset) { st.page = 1; st.items = []; box.innerHTML = skeleton(4, 220); }
   try {
-    const r = await api(`/api/market?q=${encodeURIComponent(st.q)}&sort=${st.sort}&tier=${st.tier}&page=${st.page}`);
+    const r = await api(`/api/market?q=${encodeURIComponent(st.q)}&sort=${st.sort}&tier=${st.tier}&page=${st.page}${st.wish ? '&wish=1' : ''}`);
     st.pages = r.pages; st.tax = r.tax_rate; st.items = st.items.concat(r.items); box.innerHTML = listHtml();
   } catch (e) { box.innerHTML = errorHtml(e); }
 }
@@ -110,6 +113,7 @@ export function mount(root) {
     const sub = T('[data-sub]'); if (sub) { st.sub = sub.dataset.sub; if (st.sub === 'mine') mine = null; return render(root); }
     const so = T('[data-sort]'); if (so) { st.sort = so.dataset.sort; root.querySelectorAll('[data-sort]').forEach(b => b.setAttribute('aria-pressed', String(b === so))); return load(root, true); }
     const ti = T('[data-tier]'); if (ti) { st.tier = ti.dataset.tier; root.querySelectorAll('[data-tier]').forEach(b => b.setAttribute('aria-pressed', String(b === ti))); return load(root, true); }
+    const wf = T('[data-wishf]'); if (wf) { st.wish = !st.wish; wf.setAttribute('aria-pressed', String(st.wish)); return load(root, true); }
     if (T('[data-more]')) { st.page++; return load(root, false); }
     const c = T('[data-i]'); if (c) return itemSheet(st.items[+c.dataset.i], root);
     const mi = T('[data-mi]'); if (mi) return itemSheet({ ...mine.active[+mi.dataset.mi], mine: true }, root);

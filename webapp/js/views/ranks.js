@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { S } from '../state.js';
 import { t, num } from '../i18n.js';
-import { esc, skeleton, errorHtml, emptyHtml, safeUrl, initial, money } from '../ui.js';
+import { esc, icon, skeleton, errorHtml, emptyHtml, safeUrl, initial, money } from '../ui.js';
 
 let kind = 'coins';
 const KINDS = ['coins', 'waifus', 'streak'];
@@ -20,7 +20,7 @@ async function load(root) {
   } catch (e) { box.innerHTML = errorHtml(e); }
 }
 export function mount(root) {
-  root.innerHTML = `<h1>${esc(t('nav.ranks'))}</h1>
+  root.innerHTML = `<div class="head-row"><h1>${esc(t('nav.ranks'))}</h1><button class="icon-btn" data-go="home" aria-label="${esc(t('nav.home'))}">${icon('back')}</button></div>
     <div class="seg">${KINDS.map(k => `<button data-k="${k}" aria-pressed="${kind === k}">${esc(t('ranks.' + k))}</button>`).join('')}</div><div id="rk"></div>`;
   root.onclick = e => {
     if (e.target.closest('[data-act=retry]')) return load(root);
