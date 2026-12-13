@@ -226,3 +226,63 @@ async def test_static_gzip_and_cache(cli):
     r = await cli.get("/js/main.js"); assert r.headers["Content-Type"].startswith("text/javascript")
     assert (await cli.get("/js/nope.js")).status == 404
     assert (await cli.get("/lang/..%2f..%2fREADME.md")).status in (400, 404)
+
+
+async def test_redeem_flow(cli):
+    s, d = await post(cli, "/api/admin/codes/create", {"kind": "coins", "amount": 777, "max_uses": 2, "code": "pay777"}, ALICE); assert s == 403
+    s, d = await post(cli, "/api/admin/codes/create", {"kind": "coins", "amount": 777, "max_uses": 2, "code": "pay777"}, SUDO)
+    assert s == 200 and d["code"] == "PAY777"
+    assert (await post(cli, "/api/admin/codes/create", {"kind": "coins", "amount": 1, "code": "PAY777"}, SUDO))[0] == 409
+    assert (await post(cli, "/api/admin/codes/create", {"kind": "coins", "amount": 0}, SUDO))[0] == 400
+    assert (await post(cli, "/api/admin/codes/create", {"kind": "waifu", "waifu_id": "nope"}, SUDO))[0] == 404
+    s, d = await post(cli, "/api/redeem", {"code": " pay777 "}); assert s == 200 and d["kind"] == "coins" and d["balance"] == 5777
+    assert (await post(cli, "/api/redeem", {"code": "PAY777"}))[1]["code"] == "already_redeemed"
+    s, d = await post(cli, "/api/redeem", {"code": "PAY777"}, BOB); assert s == 200       # 2nd and last use
+    assert (await post(cli, "/api/redeem", {"code": "PAY777"}, SUDO))[1]["code"] == "invalid_code"   # deleted when used up
+    # waifu code, unlimited
+    s, d = await post(cli, "/api/admin/codes/create", {"kind": "waifu", "waifu_id": "5", "max_uses": 0, "code": "GIFT5"}, SUDO)
+    s, d = await post(cli, "/api/redeem", {"code": "gift5"}); assert d["kind"] == "waifu" and d["card"]["id"] == "5" and d["card"]["tier"] == "epic"
+    assert (await get(cli, "/api/me"))[1]["waifus"] == 3
+    # expired
+    await post(cli, "/api/admin/codes/create", {"kind": "coins", "amount": 5, "code": "OLDONE"}, SUDO)
+    from NoxxNetwork.miniapp.deps import redeem_col
+    await redeem_col.update_one({"code": "OLDONE"}, {"$set": {"expires_at": 5}})
+    assert (await post(cli, "/api/redeem", {"code": "OLDONE"}))[1]["code"] == "code_expired"
+    # list + delete
+    s, d = await get(cli, "/api/admin/codes", SUDO); assert {c["code"] for c in d["items"]} == {"GIFT5", "OLDONE"}
+    assert (await post(cli, "/api/admin/codes/delete", {"code": "oldone"}, SUDO))[1]["ok"] is True
+    # bot-made legacy code (no kind field) still works
+    await redeem_col.insert_one({"code": "LEGACY1", "character_id": "6", "character_data": {"id": "6", "name": "Char6", "anime": "A", "rarity": "🪔 Diwali edition", "img_url": ""}, "max_uses": 0, "redeemed_by": []})
+    s, d = await post(cli, "/api/redeem", {"code": "LEGACY1"}, BOB); assert d["kind"] == "waifu" and d["card"]["tier"] == "event"
+
+
+async def test_redeem_bruteforce_limit(cli):
+    codes = [(await post(cli, "/api/redeem", {"code": f"BAD{i}XX"}))[0] for i in range(8)]
+    assert codes[:6] == [404] * 6 and 429 in codes[6:]
+
+
+async def test_browser_session(cli):
+    s, d = await post(cli, "/api/session/browser"); assert s == 200 and "/?bt=" in d["url"]
+    tok = d["url"].split("bt=")[1]
+    r = await cli.post("/api/auth/browser", json={"token": tok}); j = await r.json(); assert r.status == 200 and j["expires_in"] > 3600
+    sess = j["session"]
+    r = await cli.get("/api/me", headers={"X-Session": sess}); me = await r.json(); assert r.status == 200 and me["id"] == ALICE and me["balance"] == 5000
+    r = await cli.post("/api/auth/browser", json={"token": tok}); assert r.status == 401            # single use
+    r = await cli.get("/api/me", headers={"X-Session": sess[:-3] + "xyz"}); assert r.status == 401  # tampered
+    r = await cli.get("/api/me", headers={"X-Session": "garbage"}); assert r.status == 401
+    r = await cli.post("/api/auth/browser", json={"token": "nope"}); assert r.status == 401
+    # a session for a non-admin can't reach admin routes
+    r = await cli.get("/api/admin/stats", headers={"X-Session": sess}); assert r.status == 403
+    # expired link
+    from NoxxNetwork.miniapp.deps import browser_tokens_col
+    s, d = await post(cli, "/api/session/browser"); tok2 = d["url"].split("bt=")[1]
+    await browser_tokens_col.update_many({}, {"$set": {"exp": 1}})
+    assert (await cli.post("/api/auth/browser", json={"token": tok2})).status == 401
+
+
+async def test_effects_and_fullscreen_settings(cli):
+    for fx in ("shimmer", "sparkle", "ring", "lite", "full"):
+        assert (await post(cli, "/api/settings", {"fx": fx}))[1]["settings"]["fx"] == fx
+    assert (await post(cli, "/api/settings", {"fx": "disco"}))[0] == 400
+    assert (await post(cli, "/api/settings", {"fullscreen": True}))[1]["settings"]["fullscreen"] is True
+    assert (await get(cli, "/api/me"))[1]["settings"]["fullscreen"] is True
