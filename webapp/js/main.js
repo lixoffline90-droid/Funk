@@ -13,7 +13,7 @@ const loaders = {
   home: () => import('./views/home.js'), shop: () => import('./views/shop.js'),
   market: () => import('./views/market.js'), rewards: () => import('./views/rewards.js'), games: () => import('./views/games.js'),
   ranks: () => import('./views/ranks.js'), profile: () => import('./views/profile.js'),
-  admin: () => import('./views/admin.js'),
+  admin: () => import('./views/admin.js'), friends: () => import('./views/friends.js'), guild: () => import('./views/guild.js'),
 };
 window.__wc = { missing, S }; // used by the dev/test scripts
 
@@ -32,13 +32,15 @@ function section(id) {
 }
 let mountSeq = 0;
 const CACHEABLE = new Set(['home', 'shop', 'market', 'ranks', 'rewards']);
+const SUBPAGES = new Set(['friends', 'guild']);       // profile sub-pages: profile stays highlighted in the nav
 const TTL = 30000;                                   // a tab you just left is shown instantly if nothing changed
 export async function go(tab, opts = {}) {
   if (tab === 'admin' && !S.me.admin) tab = 'home';
   if (!loaders[tab]) tab = 'home';
   const seq = ++mountSeq;
   S.tab = tab;
-  document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  const navTab = SUBPAGES.has(tab) ? 'profile' : tab === 'ranks' ? 'home' : tab;
+  document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === navTab)));
   const prev = document.querySelector('#views > section:not([hidden])');
   if (prev) prev.dataset.y = String(Math.round(window.scrollY));
   document.querySelectorAll('#views > section').forEach(s => { s.hidden = s.id !== 'view-' + tab; });
@@ -71,6 +73,13 @@ document.addEventListener('click', e => {
   if (g) { go(g.dataset.go); }
 });
 document.addEventListener('wc:go', e => go(e.detail.tab, e.detail));
+document.addEventListener('wc:guild', async e => { const g = await import('./views/guild.js'); g.openGuild(e.detail.id); });
+async function openDeepLink(code) {
+  const m = /^([ug])_(\w+)$/.exec(String(code || ''));
+  if (!m) return;
+  if (m[1] === 'u' && /^\d+$/.test(m[2])) { const u = await import('./views/userprofile.js'); u.openUser(+m[2]); }
+  else if (m[1] === 'g') { const g = await import('./views/guild.js'); g.openGuild(m[2]); }
+}
 const idle = window.requestIdleCallback || (f => setTimeout(f, 1200));
 document.addEventListener('wc:rerender', () => { document.querySelectorAll('#views > section').forEach(s => { delete s.dataset.t; }); renderTop(); renderNav(); go(S.tab, { keepScroll: true }); });
 document.addEventListener('wc:refresh-me', () => refreshMe());
@@ -99,6 +108,8 @@ async function boot() {
   if (srv.theme) S.settings.theme = srv.theme;
   if (srv.fx) S.settings.fx = srv.fx;
   if (typeof srv.fullscreen === 'boolean') S.settings.fullscreen = srv.fullscreen;
+  S.settings.profile_style = srv.profile_style || 'default';
+  S.settings.public_profile = srv.public_profile !== false;
   S.settings.favourites = srv.favourites || [];
   S.settings.pinned_badges = srv.pinned_badges || [];
   const want = forced || pickLang(srv.lang) || pickLang(tgl) || 'en';
@@ -110,6 +121,7 @@ async function boot() {
   $('#app').hidden = false;
   if (S.me.referral_bonus) setTimeout(() => toast(t('ref.welcome', { n: num(S.me.referral_bonus) })), 600);
   await go(params.get('tab') || 'home');
+  openDeepLink(params.get('open') || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param));
   idle(() => Object.entries(loaders).forEach(([k, l]) => { if (k !== S.tab && (k !== 'admin' || S.me.admin)) l().catch(() => {}); }));
   $('#boot').classList.add('out');
   setTimeout(() => $('#boot').remove(), 500);

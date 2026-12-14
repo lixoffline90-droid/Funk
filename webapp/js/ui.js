@@ -1,5 +1,5 @@
 import { S } from './state.js';
-import { DEMO } from './api.js';
+import { DEMO, rawGet } from './api.js';
 import { t, has, num } from './i18n.js';
 
 export const tg = window.Telegram && window.Telegram.WebApp || null;
@@ -12,6 +12,7 @@ export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC[
 export function safeUrl(u) {
   u = String(u || '').trim();
   if (/^https?:\/\//i.test(u)) return u;
+  if (/^blob:/i.test(u)) return u;
   if (DEMO && /^data:image\/svg\+xml/i.test(u)) return u;
   return '';
 }
@@ -144,7 +145,7 @@ export function cardHtml(c, o = {}) {
   const img = safeUrl(c.img);
   const tier = ['common', 'rare', 'epic', 'legendary', 'mythic', 'event'].includes(c.tier) ? c.tier : 'common';
   const art = img
-    ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(initial(c.name))}">`
+    ? `<img${SEEN.has(img) ? ' class="ld"' : ''} src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(initial(c.name))}">`
     : `<div class="ph">${esc(initial(c.name))}</div>`;
   const left = o.tagL ? `<span class="tag ${o.tagLCls || ''}">${esc(o.tagL)}</span>` : (c.wished ? '<span class="tag heart">♥</span>' : '<span></span>');
   const right = o.tagR ? `<span class="tag ${o.tagRCls || ''}">${esc(o.tagR)}</span>` : '';
@@ -156,7 +157,28 @@ export function cardHtml(c, o = {}) {
       <div class="card-info"><b>${esc(c.name)}</b><small>${esc(c.anime)} · ${esc(c.rarity)}</small>${pr}</div>
     </div></div>`;
 }
-document.addEventListener('load', e => { if (e.target && e.target.tagName === 'IMG') e.target.classList.add('ld'); }, true);
+const SEEN = new Set();                       // images already shown once: no fade-in again (stops the flicker on re-render)
+document.addEventListener('load', e => { const im = e.target; if (im && im.tagName === 'IMG') { im.classList.add('ld'); if (im.src) SEEN.add(im.getAttribute('src')); } }, true);
+/* Re-render a list without blanking it: dim the old content, keep its height, swap when the data is in. */
+export function softBusy(box, on) {
+  if (!box) return;
+  if (on) { box.style.minHeight = box.offsetHeight + 'px'; box.classList.add('busy'); }
+  else { box.classList.remove('busy'); box.style.minHeight = ''; }
+}
+const AV = new Map();
+export async function avatarUrl(uid, name) {
+  if (AV.has(uid)) return AV.get(uid);
+  let url = null;
+  if (DEMO) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9ac1"/><stop offset="1" stop-color="#6d4bd8"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="60" cy="48" r="22" fill="#fff" opacity=".85"/><path d="M18 120c0-28 18-44 42-44s42 16 42 44z" fill="#fff" opacity=".85"/></svg>`;
+    url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  } else {
+    const r = await rawGet('/api/avatar?id=' + encodeURIComponent(uid));
+    if (r) { try { url = URL.createObjectURL(await r.blob()); } catch (e) { url = null; } }
+  }
+  AV.set(uid, url);
+  return url;
+}
 // broken image -> initial placeholder (error events don't bubble: use capture)
 document.addEventListener('error', e => {
   const im = e.target;

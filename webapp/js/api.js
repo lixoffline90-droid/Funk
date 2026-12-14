@@ -24,6 +24,10 @@ export async function ensureSession() {
 }
 
 export const bust = { t: 0 };           // bumped on every write so cached views refresh
+export async function rawGet(path) {
+  if (DEMO) return null;
+  try { const r = await fetch(path, { headers: authHeaders() }); return r.ok ? r : null; } catch (e) { return null; }
+}
 export class ApiError extends Error {
   constructor(message, code, status, extra) {
     super(message); this.code = code || 'error'; this.status = status || 0; this.extra = extra || {};
