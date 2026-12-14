@@ -2,6 +2,7 @@
 import { api, DEMO } from '../api.js';
 import { S, setBalance } from '../state.js';
 import { t, num, ago } from '../i18n.js';
+import { openRedeem } from './redeem.js';
 import { esc, icon, skeleton, errorHtml, toast, fail, hap, confetti, openLink, copyText, fmtClock } from '../ui.js';
 
 const COLORS = ['#ff7aa8', '#ffc83d', '#5eead4', '#6ea8ff', '#b25bff', '#ff9f5a', '#42e6b0', '#ff5d6c', '#8fa8a0'];
@@ -161,7 +162,9 @@ function startTicker(root) {
 function render(root) {
   clearTimers();
   root.innerHTML = `<h1>${esc(t('nav.rewards'))}</h1><p class="mute" style="margin:4px 0 12px">${esc(t('rw.sub'))}</p>
-    ${wheelHtml(data.wheel)}<div data-ads-box>${adsHtml(data.ads)}</div>${refHtml(data.referral)}`;
+    ${wheelHtml(data.wheel)}<div data-ads-box>${adsHtml(data.ads)}</div>
+    <button class="rdbar" data-redeem type="button"><span class="rc-ic">${icon('gift', 20)}</span><span><b>${esc(t('settings.redeem'))}</b><small>${esc(t('settings.redeemSub'))}</small></span>${icon('chev', 18)}</button>${refHtml(data.referral)}`;
+  root.onclick = e => { if (e.target.closest('[data-redeem]')) openRedeem(); };
   bindWheel(root); bindAds(root); bindRef(root); startTicker(root);
 }
 async function load(root) {

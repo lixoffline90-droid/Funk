@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { S, setBalance } from '../state.js';
 import { t, num, ago } from '../i18n.js';
-import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confetti, confirmSheet } from '../ui.js';
+import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confetti, confirmSheet, softBusy } from '../ui.js';
 import { openPicker } from './picker.js';
 import { bindWishBtn, wishBtnHtml } from './wishlist.js';
 
@@ -79,11 +79,12 @@ function listHtml() {
 }
 async function load(root, reset) {
   const box = root.querySelector('#m-list'); if (!box) return;
-  if (reset) { st.page = 1; st.items = []; box.innerHTML = skeleton(4, 220); }
+  if (reset) { st.page = 1; st.items = []; if (box.querySelector('.card')) softBusy(box, true); else box.innerHTML = skeleton(4, 220); }
   try {
     const r = await api(`/api/market?q=${encodeURIComponent(st.q)}&sort=${st.sort}&tier=${st.tier}&page=${st.page}${st.wish ? '&wish=1' : ''}`);
     st.pages = r.pages; st.tax = r.tax_rate; st.items = st.items.concat(r.items); box.innerHTML = listHtml();
   } catch (e) { box.innerHTML = errorHtml(e); }
+  softBusy(box, false);
 }
 async function mineHtml(root) {
   const box = root.querySelector('#m-body');

@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { S, setBalance } from '../state.js';
 import { t, num } from '../i18n.js';
+import { openRedeem } from './redeem.js';
 import { esc, icon, safeUrl, cardHtml, skeleton, errorHtml, toast, fail, hap, confetti, openLink, fmtClock, fmtDur, money } from '../ui.js';
 
 let carTimer = null, cdTimer = null;
@@ -85,6 +86,7 @@ function render(root, h) {
       <button data-go="games" class="q q3">${icon('games', 24)}<b>${esc(t('nav.games'))}</b></button>
       <button data-go="ranks" class="q q4">${icon('ranks', 24)}<b>${esc(t('nav.ranks'))}</b></button>
     </div>
+    <button class="rdbar" data-redeem type="button"><span class="rc-ic">${icon('gift', 20)}</span><span><b>${esc(t('settings.redeem'))}</b><small>${esc(t('settings.redeemSub'))}</small></span>${icon('chev', 18)}</button>
     ${h.latest_market && h.latest_market.length ? `<div class="sec"><h2>${esc(t('home.latest'))}</h2><button data-go="market">${esc(t('common.seeAll'))}</button></div>
       <div class="rail">${h.latest_market.map(m => cardHtml(m.card, { attrs: 'data-go="market"', tagR: '', price: m.price })).join('')}</div>` : ''}
     <div class="stats3"><div><b>${num(h.stats.users)}</b><small>${esc(t('home.users'))}</small></div><div><b>${num(h.stats.waifus_total)}</b><small>${esc(t('home.waifus'))}</small></div><div><b>${num(S.me.waifus)}</b><small>${esc(t('home.yours'))}</small></div></div>`;
@@ -98,6 +100,7 @@ export async function mount(root) {
   S.me.daily = h.daily;
   render(root, h);
   root.onclick = async e => {
+    if (e.target.closest('[data-redeem]')) return openRedeem();
     const sl = e.target.closest('[data-link]');
     if (sl) {
       const l = sl.dataset.link;

@@ -1,7 +1,7 @@
 // Bottom-sheet waifu picker (own waifus). Used for favourites and for choosing what to sell.
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { esc, icon, openSheet, cardHtml, skeleton, errorHtml, fail } from '../ui.js';
+import { esc, icon, openSheet, cardHtml, skeleton, errorHtml, fail, softBusy } from '../ui.js';
 
 export function openPicker({ title, sellable = false, multi = false, max = 3, selected = [], onDone }) {
   const sel = new Map(selected.map(c => [String(c.id), c]));
@@ -16,7 +16,7 @@ export function openPicker({ title, sellable = false, multi = false, max = 3, se
   upd();
   async function load(reset) {
     if (loading) return; loading = true;
-    if (reset) { page = 1; grid.innerHTML = skeleton(6, 160).replace('grid2', 'grid3'); }
+    if (reset) { page = 1; if (grid.querySelector('.card')) softBusy(grid, true); else grid.innerHTML = skeleton(6, 160).replace('grid2', 'grid3'); }
     try {
       const r = await api(`/api/mywaifus?q=${encodeURIComponent(q)}&page=${page}${sellable ? '&sellable=1' : ''}`);
       pages = r.pages;
@@ -29,7 +29,7 @@ export function openPicker({ title, sellable = false, multi = false, max = 3, se
         g.insertAdjacentHTML('beforeend', cardHtml(c, { cls: 'sm' + (sel.has(String(c.id)) ? ' sel' : '') + (dis ? ' dim' : ''), attrs: `data-pk="${esc(c.id)}"`, tagL: c.qty > 1 ? '×' + c.qty : '', tagR: dis ? t('picker.listed') : '', tagRCls: 'warm' }));
       });
       more.hidden = page >= pages;
-    } catch (e) { grid.innerHTML = errorHtml(e); } finally { loading = false; }
+    } catch (e) { grid.innerHTML = errorHtml(e); } finally { loading = false; softBusy(grid, false); }
   }
   h.el.addEventListener('click', e => {
     if (e.target.closest('[data-act=retry]')) return load(true);

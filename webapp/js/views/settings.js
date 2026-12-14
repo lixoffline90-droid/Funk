@@ -71,7 +71,8 @@ const PAGES = {
       ${inTelegram() ? `<button type="button" class="mrow" data-browser><span class="mi">${icon('globe', 20)}</span><span class="mtx"><b>${esc(t('settings.browser'))}</b><small>${esc(t('settings.browserSub'))}</small></span>${icon('chev', 18)}</button>` : ''}
       ${row('language', 'globe', t('settings.language'), langName())}
     </div>
-    <div class="mgroup">${row('redeem', 'gift', t('settings.redeem'), '', t('settings.redeemSub'))}</div>
+    <div class="mgroup">${row('redeem', 'gift', t('settings.redeem'), '', t('settings.redeemSub'))}
+      <button type="button" class="mrow" data-pub aria-pressed="${S.settings.public_profile !== false}"><span class="mi">${icon('globe', 20)}</span><span class="mtx"><b>${esc(t('pub.setting'))}</b><small>${esc(t('pub.settingSub'))}</small></span><span class="sw"></span></button></div>
     <div class="mgroup">
       <button type="button" class="mrow" data-act="fav"><span class="mi">${icon('heart', 20)}</span><span class="mtx"><b>${esc(t('settings.favourites'))}</b></span><span class="mv">${nFav}/3</span>${icon('chev', 18)}</button>
       <button type="button" class="mrow" data-act="pin"><span class="mi">${icon('star', 20)}</span><span class="mtx"><b>${esc(t('settings.pinned'))}</b></span><span class="mv">${nPin}/3</span>${icon('chev', 18)}</button>
@@ -135,6 +136,8 @@ export function openSettings(onClose) {
     if (T('[data-back]')) return go('menu');
     const g = T('[data-go]'); if (g) { hap('light'); return go(g.dataset.go); }
     if (T('#rd-go')) return redeem();
+    const pb = T('[data-pub]');
+    if (pb) { const on = pb.getAttribute('aria-pressed') !== 'true'; try { await saveSettings({ public_profile: on }); pb.setAttribute('aria-pressed', String(on)); hap('light'); } catch (er) { fail(er); } return; }
     const th = T('[data-theme-id]');
     if (th) {
       S.settings.theme = th.dataset.themeId; applyTheme(S.settings.theme); saveLocal(); draw(true); hap('light');

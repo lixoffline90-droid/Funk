@@ -1,7 +1,7 @@
 // Wishlist helpers: heart toggle for any waifu + a search sheet to add from the whole catalogue.
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { esc, icon, openSheet, cardHtml, skeleton, errorHtml, toast, fail, hap } from '../ui.js';
+import { esc, icon, openSheet, cardHtml, skeleton, errorHtml, toast, fail, hap, softBusy } from '../ui.js';
 
 export async function toggleWish(c) {
   try {
@@ -35,7 +35,7 @@ export function openWishlist(onClose) {
   const cardOf = c => cardHtml(c, { cls: 'sm' + (c.wished ? ' sel' : ''), attrs: `data-wl="${esc(c.id)}"`, tagR: c.wished ? '♥' : '', tagRCls: 'warm' });
   async function load(reset) {
     if (loading) return; loading = true;
-    if (reset) { page = 1; grid.innerHTML = skeleton(6, 160).replace('grid2', 'grid3'); }
+    if (reset) { page = 1; if (grid.querySelector('.card')) softBusy(grid, true); else grid.innerHTML = skeleton(6, 160).replace('grid2', 'grid3'); }
     try {
       const r = q.length >= 2 ? await api(`/api/characters?q=${encodeURIComponent(q)}&page=${page}`) : await api('/api/wishlist');
       pages = r.pages || 1;
@@ -43,7 +43,7 @@ export function openWishlist(onClose) {
       const g = grid.firstChild;
       if (g && g.classList.contains('grid3')) r.items.forEach(c => { cache.set(String(c.id), c); g.insertAdjacentHTML('beforeend', cardOf(c)); });
       more.hidden = page >= pages;
-    } catch (e) { grid.innerHTML = errorHtml(e); } finally { loading = false; }
+    } catch (e) { grid.innerHTML = errorHtml(e); } finally { loading = false; softBusy(grid, false); }
   }
   h.el.addEventListener('click', async e => {
     if (e.target.closest('[data-act=retry]')) return load(true);
