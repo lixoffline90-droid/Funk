@@ -3,8 +3,8 @@ import asyncio
 import re
 import time
 
-from . import badges, daily, events, rewards
-from .deps import (LOGGER, BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
+from . import analytics, badges, daily, events, rewards, styles
+from .deps import (friends_col, LOGGER, BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
                    daily_col, is_admin, market_col, market_locks_col, settings_col, user_collection)
 from .games import mines_config
 from .tiers import card
@@ -24,7 +24,9 @@ def _settings_view(doc: dict | None) -> dict:
             "fx": d.get("fx") if d.get("fx") in FX else "full",
             "fullscreen": bool(d.get("fullscreen", False)),
             "favourites": list(d.get("favourites", []))[:3],
-            "pinned_badges": list(d.get("pinned_badges", []))[:3]}
+            "pinned_badges": list(d.get("pinned_badges", []))[:3],
+            "profile_style": d.get("profile_style") if d.get("profile_style") in styles.IDS else "default",
+            "public_profile": bool(d.get("public_profile", True))}
 
 
 async def _owned_cards(uid: int, ids: list[str]) -> list[dict]:
@@ -69,6 +71,7 @@ async def api_me(request):
             {"$set": {"name": clean_str(u.get("first_name"), 64), "username": u.get("username"),
                       "last_seen": int(time.time())}, "$setOnInsert": {"user_id": uid}}, upsert=True),
     )
+    analytics.touch(uid)
     badges.refresh_later(uid, bal)                 # unlock check runs in the background
     return ok({
         "id": uid, "name": u.get("first_name", "Collector"), "username": u.get("username"),
@@ -82,7 +85,12 @@ async def api_me(request):
         "badges": badges.summary(views), "pinned": _pinned(views, sett["pinned_badges"]),
         "mines": mines_config(),
         "referral_bonus": ref["invited_reward"] if ref else 0,
+        "friend_requests": await friends_col.count_documents({"$or": [{"a": uid}, {"b": uid}], "status": "pending", "from": {"$ne": uid}}),
     })
+
+
+async def api_styles(request):
+    return ok(items=await styles.listing(request["user"]["id"]))
 
 
 async def api_settings(request):
@@ -122,6 +130,12 @@ async def api_settings(request):
         if any(i not in ok_ids for i in ids):
             raise ApiError("You can only pin badges you have unlocked.", 400)
         upd["pinned_badges"] = ids
+    if "public_profile" in data:
+        upd["public_profile"] = bool(data["public_profile"])
+    if "profile_style" in data:
+        if not await styles.can_use(uid, data["profile_style"]):
+            raise ApiError("That style is locked.", 403, "style_locked")
+        upd["profile_style"] = data["profile_style"]
     if upd:
         await settings_col.update_one({"user_id": uid}, {"$set": upd, "$setOnInsert": {"user_id": uid}}, upsert=True)
     sett = _settings_view(await settings_col.find_one({"user_id": uid}))

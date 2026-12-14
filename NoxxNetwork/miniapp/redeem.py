@@ -52,7 +52,7 @@ async def api_redeem(request):
             raise ApiError("This code has no uses left.", 409, "code_exhausted")
         try:
             if v["kind"] == "coins":
-                await credit(uid, v["amount"])
+                await credit(uid, v["amount"], "redeem")
                 result = {"kind": "coins", "amount": v["amount"]}
             else:
                 ch = doc.get("character_data") or await collection.find_one({"id": doc.get("character_id")})

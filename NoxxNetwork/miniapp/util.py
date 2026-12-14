@@ -123,17 +123,41 @@ async def get_balance(uid: int) -> int:
     return int(doc.get("coins", 0)) if doc else 0
 
 
-async def credit(uid: int, amount: int) -> None:
+_bg: set = set()
+
+
+def track(why: str, inn: int = 0, out: int = 0) -> None:
+    """Fire-and-forget economy ledger (per UTC day and reason) used by the admin analytics page."""
+    from .deps import econ_col
+
+    async def run():
+        try:
+            await econ_col.update_one({"day": now() // 86400, "why": why},
+                                      {"$inc": {"in": int(inn), "out": int(out), "n": 1}}, upsert=True)
+        except Exception:
+            pass
+    try:
+        t = asyncio.get_running_loop().create_task(run())
+        _bg.add(t)
+        t.add_done_callback(_bg.discard)
+    except RuntimeError:
+        pass
+
+
+async def credit(uid: int, amount: int, why: str = "other") -> None:
     await coins_col.update_one({"user_id": uid}, {"$inc": {"coins": int(amount)}}, upsert=True)
+    track(why, inn=amount)
 
 
-async def debit(uid: int, amount: int) -> int | None:
+async def debit(uid: int, amount: int, why: str = "other") -> int | None:
     """Atomically take coins. Returns the new balance, or None if not enough."""
     doc = await coins_col.find_one_and_update(
         {"user_id": uid, "coins": {"$gte": int(amount)}},
         {"$inc": {"coins": -int(amount)}},
         return_document=True,
     )
+    if doc:
+        track(why, out=amount)
     return int(doc["coins"]) if doc else None
 
 

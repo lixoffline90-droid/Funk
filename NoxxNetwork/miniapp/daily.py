@@ -75,7 +75,7 @@ async def claim(uid: int) -> dict:
         except DuplicateKeyError:
             raise ApiError("You already claimed today. Come back tomorrow!", 409, "already_claimed")
         try:
-            await credit(uid, reward + bonus)
+            await credit(uid, reward + bonus, "daily")
         except Exception:
             if doc is None:
                 await daily_col.delete_one({"user_id": uid})

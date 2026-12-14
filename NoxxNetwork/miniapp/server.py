@@ -8,10 +8,11 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pymongo.errors import PyMongoError
 
-from . import admin, adminchars, daily, events, games, market, profile, redeem, rewards, session, shop, wishlist
+from . import admin, adminchars, analytics, bundles, guild, social, styles, daily, events, games, market, profile, redeem, rewards, session, shop, wishlist
 from .deps import (LOGGER, TOKEN, WEBROOT, browser_tokens_col, redeem_col, coins_col, badges_col, banned_users_col, banners_col, daily_col, is_admin,
                    market_col, mines_col, settings_col, shop_items, shop_purchases, wheel_col, referrals_col, ad_stats_col,
-                   ad_tickets_col, wishlist_col, events_col)
+                   ad_tickets_col, wishlist_col, events_col, econ_col, dau_col, friends_col, guilds_col, guild_members_col,
+                   bundles_col, bundle_buys_col)
 from .util import ApiError, RateLimiter
 
 import os
@@ -223,6 +224,17 @@ def build_app() -> web.Application:
         g("/api/characters", wishlist.api_characters),
         g("/api/admin/events", events.api_events), p("/api/admin/events/save", events.api_event_save),
         p("/api/admin/events/delete", events.api_event_delete),
+        g("/api/avatar", social.api_avatar), g("/api/user", social.api_user_profile),
+        g("/api/profile/styles", profile.api_styles),
+        g("/api/friends", social.api_friends), p("/api/friends/request", social.api_friend_request),
+        p("/api/friends/respond", social.api_friend_respond), p("/api/friends/remove", social.api_friend_remove),
+        g("/api/guild", guild.api_guild), g("/api/guild/view", guild.api_guild_view), g("/api/guilds", guild.api_guilds),
+        p("/api/guild/create", guild.api_guild_create), p("/api/guild/join", guild.api_guild_join),
+        p("/api/guild/leave", guild.api_guild_leave), p("/api/guild/kick", guild.api_guild_kick),
+        p("/api/guild/chest", guild.api_guild_chest), p("/api/admin/guild/delete", guild.api_admin_guild_delete),
+        g("/api/bundles", bundles.api_bundles), p("/api/bundles/buy", bundles.api_bundle_buy),
+        g("/api/admin/bundles", bundles.api_admin_bundles), p("/api/admin/bundles/save", bundles.api_admin_bundle_save),
+        p("/api/admin/bundles/delete", bundles.api_admin_bundle_delete), g("/api/admin/analytics", analytics.api_analytics),
         g("/api/admin/chars", adminchars.api_chars), p("/api/admin/chars/save", adminchars.api_char_save),
     ])
     app.router.add_get("/{sub:(css|js|lang|assets)}/{path:.+}", static_file)
@@ -248,6 +260,16 @@ async def _indexes():
         (ad_tickets_col, "created_at", {"expireAfterSeconds": 3600}),
         (wishlist_col, "user_id", {"unique": True}),
         (events_col, "id", {"unique": True}),
+        (econ_col, [("day", 1), ("why", 1)], {"unique": True}),
+        (dau_col, [("day", 1), ("user_id", 1)], {"unique": True}),
+        (friends_col, [("a", 1), ("b", 1)], {"unique": True}),
+        (friends_col, "b", {}),
+        (guilds_col, "id", {"unique": True}),
+        (guilds_col, "name_lc", {"unique": True}),
+        (guild_members_col, "user_id", {"unique": True}),
+        (guild_members_col, "guild_id", {}),
+        (bundles_col, "id", {"unique": True}),
+        (bundle_buys_col, [("user_id", 1), ("bundle_id", 1)], {"unique": True}),
         (coins_col, [("coins", -1)], {}),
         (market_col, [("seller_id", 1), ("status", 1)], {}),
         (market_col, [("buyer_id", 1), ("status", 1)], {}),

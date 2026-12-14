@@ -54,7 +54,7 @@ async def api_wheel_spin(request):
         amount = base * mult
         try:
             if amount:
-                await credit(uid, amount)
+                await credit(uid, amount, "wheel")
         except Exception:
             await wheel_col.update_one({"user_id": uid}, {"$set": {"last_day": t - 1}, "$inc": {"spins": -1}})
             raise ApiError("Could not give the prize. Try again.", 500)
@@ -112,8 +112,8 @@ async def try_claim_referral(invited_id: int, referrer_id: int, invited_name: st
                                         "created_at": now(), "reward_referrer": REF_REFERRER, "reward_invited": REF_INVITED})
     except DuplicateKeyError:
         return None
-    await credit(referrer_id, REF_REFERRER)
-    await credit(invited_id, REF_INVITED)
+    await credit(referrer_id, REF_REFERRER, "referral")
+    await credit(invited_id, REF_INVITED, "referral")
     n = await referrals_col.count_documents({"referrer_id": referrer_id})
     bonus = 0
     for m, amt in MILESTONES.items():
@@ -128,7 +128,7 @@ async def try_claim_referral(invited_id: int, referrer_id: int, invited_name: st
             else:
                 hit_ok = True
             if hit_ok:
-                await credit(referrer_id, amt)
+                await credit(referrer_id, amt, "referral")
                 bonus += amt
     try:
         await application.bot.send_message(referrer_id, f"🎉 {invited_name or 'Someone'} joined with your link! +{REF_REFERRER + bonus:,} Edollers")
@@ -216,7 +216,7 @@ async def api_ads_claim(request):
         if not (await ad_tickets_col.update_one({"token": token, "status": "open"}, {"$set": {"status": "claimed", "claimed_at": t}})).modified_count:
             raise ApiError("This ad session is no longer valid. Start again.", 409, "ads_invalid")
         try:
-            await credit(uid, ADS_REWARD)
+            await credit(uid, ADS_REWARD, "ads")
         except Exception:
             await ad_stats_col.update_one({"user_id": uid, "day": today()}, {"$inc": {"count": -1}})
             raise ApiError("Could not give the reward. Try again.", 500)

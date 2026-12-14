@@ -6,7 +6,7 @@ from pymongo import ReturnDocument
 from . import events, wishlist
 from .deps import LOGGER, coins_col, collection, shop_items, shop_purchases, user_collection
 from .tiers import card
-from .util import ApiError, body, now, ok, page_arg, pages, text_arg, user_lock
+from .util import track, ApiError, body, now, ok, page_arg, pages, text_arg, user_lock
 
 PAGE = 20
 
@@ -58,6 +58,7 @@ async def api_shop_buy(request):
             return_document=ReturnDocument.AFTER)
         if not paid:
             raise ApiError("Not enough Edollers.", 402)
+        track("shop", out=price)
         try:
             await user_collection.update_one(
                 {"id": uid},

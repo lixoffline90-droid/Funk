@@ -182,7 +182,7 @@ async def api_market_buy(request):
             await market_col.update_one({"listing_id": lid, "status": "PROCESSING"},
                                         {"$set": {"status": "ACTIVE", "buyer_id": None, "processing_at": None}})
 
-        if await debit(buyer, price) is None:
+        if await debit(buyer, price, "market") is None:
             await back_to_active()
             raise ApiError("Not enough Edollers.", 402)
 

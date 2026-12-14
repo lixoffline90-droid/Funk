@@ -93,7 +93,7 @@ async def claim(uid: int, bid: str) -> dict:
         raise ApiError("Nothing to claim for this badge.", 409, "not_claimable")
     reward = REWARD_BY_TIER[DEF_BY_ID[bid][1]]
     try:
-        await credit(uid, reward)
+        await credit(uid, reward, "badge")
     except Exception:
         await badges_col.update_one({"user_id": uid, "id": bid}, {"$set": {"claimed": False}})
         raise ApiError("Could not give the reward. Try again.", 500)

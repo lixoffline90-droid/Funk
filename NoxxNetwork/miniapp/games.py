@@ -5,7 +5,7 @@ import secrets
 from pymongo import ReturnDocument
 
 from .deps import LOGGER, coins_col, mines_col
-from .util import ApiError, body, get_balance, now, ok, to_int, user_lock
+from .util import track, ApiError, body, get_balance, now, ok, to_int, user_lock
 
 GRID = 25
 MODES = {"easy": 3, "medium": 5, "hard": 10}
@@ -68,6 +68,7 @@ async def api_start(request):
             {"user_id": uid, "coins": {"$gte": bet}}, {"$inc": {"coins": -bet}}, return_document=ReturnDocument.AFTER)
         if not paid:
             raise ApiError("Not enough Edollers.", 402)
+        track("mines", out=bet)
         mc = MODES[mode]
         game = {"user_id": uid, "mode": mode, "mines_count": mc, "bet": bet,
                 "mines": sorted(secrets.SystemRandom().sample(range(GRID), mc)),
@@ -90,6 +91,7 @@ async def _settle(g, status, pay, uid, extra=None) -> bool:
     if pay:
         try:
             await coins_col.update_one({"user_id": uid}, {"$inc": {"coins": pay}}, upsert=True)
+            track("mines", inn=pay)
         except Exception as exc:
             LOGGER.error("[mines] payout failed for %s: %s", uid, exc)
             await mines_col.update_one({"_id": g["_id"]}, {"$set": {"status": "active"}})

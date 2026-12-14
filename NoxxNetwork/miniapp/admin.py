@@ -169,7 +169,7 @@ async def api_user_coins(request):
         raise ApiError(f"Amount must be a non-zero number up to {MAX_COIN_CHANGE:,}.")
     async with user_lock(uid):
         if amount > 0:
-            await credit(uid, amount)
+            await credit(uid, amount, "admin")
         else:
             take = min(-amount, await get_balance(uid))
             if take:
