@@ -1,18 +1,12 @@
 """
 Claim Command — /claim (character reward, main group only)
-Daily Command — /daily (500 Edollers, DM only)
 
 Reset: midnight IST (00:00)
 """
 from datetime import datetime, timezone, timedelta
 import random
-import time
 
-from telegram import (
-    Update,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-)
+from telegram import Update
 from telegram.ext import CommandHandler, CallbackContext
 
 from NoxxNetwork import (
@@ -22,22 +16,13 @@ from NoxxNetwork import (
     db,
     LOGGER,
     MAIN_CHAT_ID,
-    BOT_USERNAME,
 )
-from NoxxNetwork.modules.coin import (
-    add_coins,
-    get_balance,
-    CURRENCY,
-    CURRENCY_SYMBOL,
-    _fmt,
-)
-from NoxxNetwork.rarity import rarity_id_from_value, rarity_symbol
+from NoxxNetwork.rarity import rarity_id_from_value
 
 
 # ─────────────────────────────────────────────────────────────
 # Config
 # ─────────────────────────────────────────────────────────────
-CLAIM_AMOUNT = 500
 coins_collection = db['user_coins']
 
 # Allowed rarity IDs → (emoji, label)
@@ -183,59 +168,6 @@ async def claim(update: Update, context: CallbackContext) -> None:
 
 
 # ─────────────────────────────────────────────────────────────
-# /daily — 500 Edollers (DM only, once per day)
-# ─────────────────────────────────────────────────────────────
-async def daily(update: Update, context: CallbackContext) -> None:
-    chat = update.effective_chat
-
-    if chat.type != "private":
-        bot_username = context.bot.username or BOT_USERNAME or ""
-        dm_url = (
-            f"https://t.me/{bot_username}?text=%2Fdaily"
-            if bot_username else "https://t.me/"
-        )
-        await update.message.reply_text(
-            "🎁 You can claim your daily reward in DM only.",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("Claim Daily", url=dm_url),
-            ]]),
-        )
-        return
-
-    user = update.effective_user
-    user_id = user.id
-    today = _today_ist()
-
-    doc = await coins_collection.find_one({'user_id': user_id}) or {}
-    last_daily = doc.get('last_daily_claim_date')
-
-    if last_daily == today:
-        await update.message.reply_text(
-            f"⏳ <b>You have already claimed your daily reward!</b>\n"
-            f"Come back in <b>{_time_until_midnight_ist()}</b>.",
-            parse_mode='HTML',
-        )
-        return
-
-    await add_coins(user_id, CLAIM_AMOUNT)
-    new_balance = await get_balance(user_id)
-
-    await coins_collection.update_one(
-        {'user_id': user_id},
-        {'$set': {'last_daily_claim_date': today}},
-        upsert=True,
-    )
-
-    await update.message.reply_text(
-        f"🎁 <b>Dᴀɪʟʏ Rᴇᴡᴀʀᴅ Cʟᴀɪᴍᴇᴅ!</b>\n\n"
-        f"💰 <b>Rᴇᴄᴇɪᴠᴇᴅ:</b> {CURRENCY_SYMBOL}{_fmt(CLAIM_AMOUNT)} {CURRENCY}\n"
-        f"🏦 <b>Nᴇᴡ Bᴀʟᴀɴᴄᴇ:</b> {CURRENCY_SYMBOL}{_fmt(new_balance)}",
-        parse_mode='HTML',
-    )
-
-
-# ─────────────────────────────────────────────────────────────
 # Handler registration
 # ─────────────────────────────────────────────────────────────
 application.add_handler(CommandHandler("claim", claim, block=False))
-application.add_handler(CommandHandler("daily", daily, block=False))
