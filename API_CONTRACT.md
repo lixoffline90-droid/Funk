@@ -94,3 +94,58 @@ Responses exactly as in the previous `webapp.py` (fields: game{mode,mines_count,
 - Admin tab rendered only when `me.admin`; the server enforces it anyway.
 - No separate Settings tab: tapping the profile header/avatar on the Profile tab opens a Settings sheet (appearance/theme, language, fx, favourites, pinned badges, support/privacy links).
 - Language auto-detect: settings.lang from server, else Telegram `language_code`, else `en`.
+
+---
+## v2 additions (round 2)
+
+### Settings
+- `fx` is now one of: `full` (rarity glow, default), `shimmer`, `sparkle`, `ring`, `lite` (all effects off).
+- New setting `fullscreen` (bool) in `me.settings` and in `POST /api/settings`.
+
+### Redeem codes (everyone)
+`POST /api/redeem {code}` ->
+- coins code:  `{kind:'coins', amount, balance}`
+- waifu code:  `{kind:'waifu', card:Card, balance}`
+Errors (`code`): `invalid_code` 404, `already_redeemed` 409, `code_exhausted` 409, `code_expired` 409, `rate_limited` 429 (too many wrong tries).
+Codes are case-insensitive A–Z/0–9, 4–20 chars. The same codes work with the bot's `/redeem`.
+
+### Admin codes (admin only)
+- `GET  /api/admin/codes` -> `{items:[{code, kind:'coins'|'waifu', amount (coins only), card (waifu only), max_uses (0 = unlimited), used, expires_at (0 = never), created_at}]}`
+- `POST /api/admin/codes/create {kind, amount? (coins), waifu_id? (waifu), max_uses, expires_at, code? (optional custom)}` -> `{ok, code}`
+- `POST /api/admin/codes/delete {code}` -> `{ok}`
+
+### Open in Browser
+1. In Telegram: `POST /api/session/browser` (normal auth) -> `{url}` — a one-time link valid ~2 minutes. Open it with `Telegram.WebApp.openLink(url)` (external browser).
+2. In the browser the page loads as `/?bt=<token>` with no Telegram initData: call `POST /api/auth/browser {token}` (NO auth header) -> `{session, expires_in}` (12h). Store `session` in localStorage (`wc_session`), remove `bt` from the URL (history.replaceState), and from then on send header `X-Session: <session>` on every /api call instead of `X-Init-Data`. If a call returns 401 `unauthorized`, show "Open the app from Telegram again".
+3. Browser mode = no `window.Telegram.WebApp.initData`. In browser mode hide the "Open in Browser" and "Fullscreen" rows.
+
+---
+# v3 — Rewards, wishlist, events, admin characters
+
+Nav is now: home, shop, market, **rewards**, games, profile (+admin). `ranks` route still exists (Home tile / Profile tile). `tab:rewards` is a valid banner link.
+
+### Rewards
+- `GET /api/rewards` -> `{daily, wheel, referral, ads, events}`
+- Wheel: `GET /api/wheel` -> `{can_spin, prizes:[int], seconds_to_reset, last_prize, total_spins}`; `POST /api/wheel/spin` -> `{index, amount, multiplier, balance, wheel}` (`already_spun` 409). Server picks the prize; `index` is the segment to land on.
+- Referral: `GET /api/referral` -> `{links:{bot,app}, invited, earned, reward_referrer, reward_invited, max, milestones:[{n,reward,reached}], recent:[{name,ts}]}`. Links: `t.me/<bot>?start=ref_<uid>` (handled in the bot's /start) and `startapp=ref_<uid>` (read from initData `start_param`; `/api/me` returns `referral_bonus` once for a brand-new user).
+- Watch & Earn: `GET /api/ads/state` -> `{enabled, block_id, reward, daily_limit, watched_today, remaining, min_watch, cooldown_left}`; `POST /api/ads/start` -> `{ticket, min_watch}`; show the Adsgram ad; `POST /api/ads/claim {ticket}` -> `{reward, balance, ads}`. Errors: `ads_disabled` 503, `ads_limit` 409, `ads_cooldown` 429, `ads_invalid` 409, `ads_too_fast` 409, `ads_unconfirmed` 409. Optional S2S: `GET /api/ads/adsgram?userid=..&secret=..` (no Telegram auth).
+- `POST /api/share/card {image: dataURL (PNG/JPEG ≤ ~700KB)}` -> `{ok}`; the bot sends it to the user's DM (`share_failed` 409 if the user never started the bot).
+
+### Wishlist
+`GET /api/wishlist` -> `{items:[Card], max}`; `POST /api/wishlist/toggle {id}` -> `{wished,count}` (`wishlist_full` 409); `GET /api/characters?q=&page=` (q ≥ 2 chars) -> `{items:[Card+wished], page,pages,total}`. Shop and market items now carry `wished`; `GET /api/market?wish=1` filters to the wishlist.
+
+### Events
+`GET /api/home` now has `events:[{id,title,subtitle,img,accent,starts_at,ends_at,daily_multiplier,shop_discount,active}]` (only live ones). Perks: daily claim and wheel prizes × `daily_multiplier` (claim returns `multiplier`); shop items have `price` (discounted), `orig_price`, and the response has `discount`.
+Admin: `GET /api/admin/events`, `POST /api/admin/events/save {id?, title, subtitle, img, accent, starts_at, ends_at, daily_multiplier 1–5, shop_discount 0–90, active}`, `POST /api/admin/events/delete {id}`.
+
+### Admin characters (no delete, no broadcast)
+`GET /api/admin/chars?q=&page=` -> `{items:[Card], page,pages,total, rarities (page 1 only): [{n,emoji,name,text}]}`; `POST /api/admin/chars/save {id?, img, name, anime, rarity:n}` — no `id` = upload (new sequential id, posted to `CHARA_CHANNEL_ID` when possible → `{item, channel:bool}`), with `id` = edit (updates the channel post best-effort).
+
+## v4 — social, bundles, analytics
+- `GET /api/profile/styles`; `POST /api/settings {profile_style, public_profile}` (403 `style_locked`)
+- `GET /api/user?id=` public profile (respects `public_profile`), `GET /api/avatar?id=` (profile photo proxy, 404 if none)
+- Friends: `GET /api/friends`, `POST /api/friends/{request,respond,remove}` (request body `{q}` = id or @username)
+- Guilds: `GET /api/guild`, `/api/guild/view?id=`, `/api/guilds`; `POST /api/guild/{create,join,leave,kick,chest}`; admin `POST /api/admin/guild/delete`
+- Bundles / flash sale: `GET /api/bundles`, `POST /api/bundles/buy`; admin `GET /api/admin/bundles`, `POST /api/admin/bundles/{save,delete}`
+- Admin analytics: `GET /api/admin/analytics?days=7..60` (DAU, new users, minted/spent, breakdown by reason). History starts from this version.
+- Public link: `https://t.me/<bot>?start=u_<id>` (bot replies with a WebApp button; needs `WEBAPP_URL`).
