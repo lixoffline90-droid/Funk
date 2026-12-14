@@ -44,7 +44,7 @@ def init_data(uid, name="U", token=TOKEN, age=0, start=None):
 async def cli():
     for n in await _db.list_collection_names():
         await _db.drop_collection(n)
-    server.READ_LIMITER.hits.clear(); server.WRITE_LIMITER.hits.clear(); server._ban_cache.clear()
+    server.READ_LIMITER.hits.clear(); server.WRITE_LIMITER.hits.clear(); server._ban_cache.clear(); server.analytics._seen.clear()
     chars = [{"id": str(i), "name": f"Char{i}", "anime": "A", "rarity": r, "img_url": "https://x/y.png"}
              for i, r in enumerate(["⚪ Common", "🟣 Rare", "🟡 Legendary", "🔮 Mythical", "💮 Exclusive", "🪔 Diwali edition"], 1)]
     await fake.collection.insert_many([dict(c) for c in chars])
@@ -382,3 +382,90 @@ async def test_share_card(cli):
     fake.application.bot.send_photo = send_photo
     s, d = await post(cli, "/api/share/card", {"image": "data:image/png;base64," + base64.b64encode(png).decode()}); assert s == 200 and sent
     assert (await post(cli, "/api/share/card", {"image": base64.b64encode(b"nope" * 500).decode()}))[0] == 400
+
+
+async def test_profile_styles_and_public_profile(cli):
+    s, d = await get(cli, "/api/profile/styles"); by = {x["id"]: x for x in d["items"]}
+    assert by["default"]["unlocked"] and by["sakura"]["unlocked"] and not by["gold"]["unlocked"] and not by["neon"]["unlocked"]
+    assert (await post(cli, "/api/settings", {"profile_style": "gold"}))[0] == 403
+    assert (await post(cli, "/api/settings", {"profile_style": "nope"}))[0] == 403
+    s, d = await post(cli, "/api/settings", {"profile_style": "sakura", "public_profile": True}); assert d["settings"]["profile_style"] == "sakura"
+    assert (await get(cli, "/api/profile/styles", BOB))[1]["items"][6]["unlocked"] is True        # Bob owns a Legendary -> gold
+    await get(cli, "/api/me")
+    s, d = await get(cli, f"/api/user?id={ALICE}", BOB)
+    assert s == 200 and d["name"] == "U" and d["waifus"] == 2 and d["style"] == "sakura" and d["friend"] == "none" and not d["private"]
+    await post(cli, "/api/settings", {"public_profile": False})
+    s, d = await get(cli, f"/api/user?id={ALICE}", BOB); assert d["private"] is True and "waifus" not in d
+    assert (await get(cli, "/api/user?id=99999999", BOB))[0] == 404
+    assert (await get(cli, f"/api/avatar?id={ALICE}"))[0] == 404                                  # no Telegram in tests
+
+
+async def test_friends(cli):
+    await get(cli, "/api/me"); await get(cli, "/api/me", BOB)
+    assert (await post(cli, "/api/friends/request", {"q": str(ALICE)}))[0] == 400                  # self
+    assert (await post(cli, "/api/friends/request", {"q": "nobody_here"}))[0] == 404
+    s, d = await post(cli, "/api/friends/request", {"q": "u200"}); assert s == 200 and d["status"] == "sent"
+    assert (await post(cli, "/api/friends/request", {"q": str(BOB)}))[0] == 409
+    s, d = await get(cli, "/api/friends", BOB); assert [x["id"] for x in d["incoming"]] == [ALICE] and d["friends"] == []
+    assert (await get(cli, f"/api/user?id={ALICE}", BOB))[1]["friend"] == "received"
+    assert (await post(cli, "/api/friends/respond", {"id": ALICE, "accept": True}, ALICE))[0] == 404   # requester can't accept own
+    assert (await post(cli, "/api/friends/respond", {"id": ALICE, "accept": True}, BOB))[0] == 200
+    s, d = await get(cli, "/api/friends"); assert [x["id"] for x in d["friends"]] == [BOB] and d["friends"][0]["waifus"] == 1
+    await post(cli, "/api/friends/remove", {"id": BOB}); assert (await get(cli, "/api/friends"))[1]["friends"] == []
+    await post(cli, "/api/friends/request", {"q": "u200"}); await post(cli, "/api/friends/request", {"q": "u100"}, BOB)  # crossing requests accept
+    assert len((await get(cli, "/api/friends"))[1]["friends"]) == 1
+
+
+async def test_guild(cli):
+    from NoxxNetwork.miniapp import guild as G
+    assert (await post(cli, "/api/guild/create", {"name": "x"}))[0] == 400
+    s, d = await post(cli, "/api/guild/create", {"name": "Moon Club", "desc": "hi"}); assert s == 200 and d["balance"] == 5000 - G.COST
+    gid = d["id"]
+    assert (await post(cli, "/api/guild/create", {"name": "Other One"}))[0] == 409                  # already in one
+    assert (await post(cli, "/api/guild/create", {"name": "moon club"}, BOB))[0] == 409            # name taken (case-insens.)
+    s, d = await get(cli, "/api/guild"); assert d["guild"]["name"] == "Moon Club" and d["guild"]["members"] == 1 and d["guild"]["chest_ready"]
+    assert (await post(cli, "/api/guild/join", {"id": gid}, BOB))[0] == 200
+    s, d = await get(cli, "/api/guilds?q=moon"); assert d["total"] == 1 and d["items"][0]["members"] == 2 and d["items"][0]["power"] == 3
+    s, d = await post(cli, "/api/guild/chest"); assert s == 200 and d["amount"] == 100
+    assert (await post(cli, "/api/guild/chest"))[0] == 409
+    assert (await post(cli, "/api/guild/kick", {"user_id": ALICE}, BOB))[0] == 403
+    assert (await post(cli, "/api/guild/kick", {"user_id": BOB}))[0] == 200
+    await post(cli, "/api/guild/join", {"id": gid}, BOB)
+    assert (await post(cli, "/api/guild/leave"))[0] == 200                                         # owner leaves -> Bob inherits
+    s, d = await get(cli, "/api/guild", BOB); assert d["guild"]["owner_id"] == BOB and d["guild"]["members"] == 1
+    assert (await get(cli, f"/api/user?id={BOB}", ALICE))[1]["guild"]["name"] == "Moon Club"
+    assert (await post(cli, "/api/guild/leave", {}, BOB))[0] == 200 and (await get(cli, "/api/guilds"))[1]["total"] == 0   # empty guild is removed
+
+
+async def test_bundles(cli):
+    t = int(time.time())
+    b = {"title": "Starter", "items": ["3", "4", "nope"], "price": 1000, "worth": 3000, "limit": 1}
+    assert (await post(cli, "/api/admin/bundles/save", b, ALICE))[0] == 403
+    assert (await post(cli, "/api/admin/bundles/save", b, OWNER))[0] == 404                         # unknown waifu id
+    b["items"] = ["3", "4"]
+    s, d = await post(cli, "/api/admin/bundles/save", b, OWNER); assert s == 200
+    s, d = await get(cli, "/api/bundles"); it = d["items"][0]; assert it["price"] == 1000 and it["left"] == 1 and len(it["cards"]) == 2
+    s, d = await post(cli, "/api/bundles/buy", {"id": it["id"]}); assert s == 200 and d["balance"] == 4000 and d["got"] == 2
+    assert (await post(cli, "/api/bundles/buy", {"id": it["id"]}))[0] in (404, 409)                # one per user / sold out
+    assert (await get(cli, "/api/me"))[1]["waifus"] == 4
+    assert (await get(cli, "/api/bundles"))[1]["items"] == []                                      # stock gone
+    assert (await post(cli, "/api/bundles/buy", {"id": it["id"]}, BOB))[0] == 404
+    await post(cli, "/api/admin/bundles/save", {"title": "Flash", "items": ["5"], "price": 10, "ends_at": t + 3600}, OWNER)
+    assert len((await get(cli, "/api/bundles", BOB))[1]["items"]) == 1
+    await bundles_col_fix()
+
+
+async def bundles_col_fix():
+    from NoxxNetwork.miniapp.deps import bundles_col
+    await bundles_col.update_many({"title": "Flash"}, {"$set": {"ends_at": 1}})                     # expired flash sale disappears
+    assert (await bundles_col.count_documents({})) == 2
+
+
+async def test_analytics(cli):
+    assert (await get(cli, "/api/admin/analytics", ALICE))[0] == 403
+    await get(cli, "/api/me"); await get(cli, "/api/me", BOB)
+    await post(cli, "/api/daily/claim"); await post(cli, "/api/wheel/spin", {}, BOB)
+    import asyncio; await asyncio.sleep(0.05)
+    s, d = await get(cli, "/api/admin/analytics?days=7", SUDO)
+    assert s == 200 and len(d["dau"]) == 7 and d["dau"][-1] == 2 and d["totals"]["active_1d"] == 2 and d["new_users"][-1] >= 2
+    assert d["minted"][-1] >= 500 and any(x["why"] == "daily" for x in d["breakdown"])
