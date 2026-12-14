@@ -16,7 +16,7 @@ today = daily.today
 
 # ═════════════════════════ lucky wheel ═════════════════════════
 def _prizes() -> list[tuple[int, float]]:
-    raw = os.getenv("WHEEL_PRIZES", "50:30,60:25,70:18,80:10,900:7,100:4,250:1.5,500:0.5,0:4")
+    raw = os.getenv("WHEEL_PRIZES", "50:30,60:25,70:18,80:10,90:7,100:4,250:1.5,500:0.5,0:4")
     try:
         out = [(int(a), float(w)) for a, w in (p.split(":") for p in raw.split(",") if p.strip())]
         if len(out) >= 4 and all(w > 0 for _, w in out):
