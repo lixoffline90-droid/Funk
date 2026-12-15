@@ -25,13 +25,20 @@ export async function openUser(uid) {
     received: `<button class="pill" data-fr="accept">${esc(t('fr.accept'))}</button>`,
     friends: `<button class="pill ghost" data-fr="remove">${icon('users', 16)} ${esc(t('fr.friends'))}</button>`, self: '',
   }[u.friend] || '';
-  h.el.innerHTML = `<div class="hero up" ${psAttr(u.style)}><span class="avatar big"><span data-av>${esc(initial(u.name))}</span></span>
+  const tiers = ['common', 'rare', 'epic', 'legendary', 'mythic', 'event'];
+  const tot = u.tiers ? tiers.reduce((a, k) => a + (u.tiers[k] || 0), 0) : 0;
+  const since = u.joined ? new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '';
+  h.el.innerHTML = `<div class="hero up pub" ${psAttr(u.style)}><span class="avatar big"><span data-av>${esc(initial(u.name))}</span></span>
       <span class="hero-t"><b class="ell">${esc(u.name)}</b><small class="ell">${u.username ? '@' + esc(u.username) : ''}</small>
-      ${u.guild ? `<button class="gtag" data-guild="${esc(u.guild.id)}" style="--gc:${/^#[0-9a-f]{6}$/i.test(u.guild.color) ? u.guild.color : '#6d4bd8'}">${icon('shield', 12)} ${esc(u.guild.name)}</button>` : ''}</span></div>
+      <span class="tags">${u.guild ? `<button class="gtag" data-guild="${esc(u.guild.id)}" style="--gc:${/^#[0-9a-f]{6}$/i.test(u.guild.color) ? u.guild.color : '#6d4bd8'}">${icon('shield', 12)} ${esc(u.guild.name)}</button>` : ''}${since ? `<span class="gtag soft">${icon('clock', 12)} ${esc(t('pub.joined', { d: since }))}</span>` : ''}</span></span></div>
     ${u.private ? `<p class="mute" style="text-align:center;margin:22px 0">${icon('lock', 16)} ${esc(t('pub.private'))}</p>` : `
-    <div class="stats3" style="margin-top:12px"><div><b>#${num(u.rank)}</b><small>${esc(t('nav.ranks'))}</small></div><div><b>${num(u.waifus)}</b><small>${esc(t('home.waifus'))}</small></div><div><b>${icon('flame', 14)} ${num(u.streak)}</b><small>${esc(t('profile.streak'))}</small></div></div>
+    <div class="stats4" style="margin-top:12px"><div><b>#${num(u.rank)}</b><small>${esc(t('nav.ranks'))}</small></div><div><b>${num(u.waifus)}</b><small>${esc(t('home.waifus'))}</small></div><div><b>${icon('flame', 14)} ${num(u.streak)}</b><small>${esc(t('profile.streak'))}</small></div><div><b>${num(u.badges_unlocked)}<em>/${num(u.badges_total || 0)}</em></b><small>${esc(t('pub.badges'))}</small></div></div>
+    ${tot ? `<div class="sec"><h2>${esc(t('pub.collection'))}</h2></div><div class="tbar">${tiers.filter(k => u.tiers[k]).map(k => `<i class="tb-${k}" style="flex:${u.tiers[k]}" title="${esc(k)} ${u.tiers[k]}"></i>`).join('')}</div>
+      <div class="tleg">${tiers.filter(k => u.tiers[k]).map(k => `<span><i class="tb-${k}"></i>${esc(t('ct.' + k))} <b>${num(u.tiers[k])}</b></span>`).join('')}</div>` : ''}
+    <div class="pubmeta"><span>${icon('eye', 15)} <b>${num(u.views || 0)}</b> ${esc(t('pub.views'))}</span>${!me && u.mutual ? `<span>${icon('users', 15)} <b>${num(u.mutual)}</b> ${esc(t('pub.mutual'))}</span>` : ''}</div>
+    ${u.rarest ? `<div class="sec"><h2>${esc(t('pub.rarest'))}</h2></div><div class="rarest">${cardHtml(u.rarest, { cls: 'sm' })}<div><b>${esc(u.rarest.name)}</b><small class="mute">${esc(u.rarest.anime)}</small></div></div>` : ''}
     ${u.favourites.length ? `<div class="sec"><h2>${esc(t('profile.showcase'))}</h2></div><div class="grid3">${u.favourites.map(c => cardHtml(c, { cls: 'sm' })).join('')}</div>` : ''}
-    ${u.badges.length ? `<div class="sec"><h2>${esc(t('profile.achievements'))}</h2><em class="mute" style="font-style:normal;font-weight:800">${num(u.badges_unlocked)}</em></div><div class="bg-row">${u.badges.map(b => badgeHtml(b)).join('')}</div>` : ''}`}
+    ${u.badges.length ? `<div class="sec"><h2>${esc(t('profile.achievements'))}</h2></div><div class="bg-row">${u.badges.map(b => badgeHtml(b)).join('')}</div>` : ''}`}
     <div class="grid2" style="margin-top:16px">${me ? '' : fr}<button class="pill ghost" data-copy>${icon('link', 16)} ${esc(t(me ? 'pub.copy' : 'pub.copyOther'))}</button></div>`;
   avatarUrl(u.id, u.name).then(url => { const el = h.el.querySelector('[data-av]'); if (url && el) el.outerHTML = `<img src="${esc(url)}" alt="">`; });
   h.el.onclick = async e => {

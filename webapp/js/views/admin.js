@@ -5,9 +5,10 @@ import { t, num, ago } from '../i18n.js';
 import { esc, icon, cardHtml, skeleton, errorHtml, emptyHtml, openSheet, toast, fail, hap, confirmSheet, safeUrl, money } from '../ui.js';
 import { slideHtml } from './home.js';
 import { eventsView, charsView, bundlesView, analyticsView, bindExt } from './admin_ext.js';
+import { mailAdminView, watchView, bindWatch } from './admin_watch.js';
 
-const SUBS = ['stats', 'analytics', 'shop', 'bundles', 'banners', 'events', 'chars', 'codes', 'users', 'listings', 'log'];
-const SUB_IC = { stats: 'chart', shop: 'shop', banners: 'image', events: 'sparkle', chars: 'plus', analytics: 'chart', bundles: 'gift', codes: 'gift', users: 'users', listings: 'tag', log: 'list' };
+const SUBS = ['stats', 'analytics', 'watch', 'mail', 'shop', 'bundles', 'banners', 'events', 'chars', 'codes', 'users', 'listings', 'log'];
+const SUB_IC = { watch: 'alert', mail: 'mail', stats: 'chart', shop: 'shop', banners: 'image', events: 'sparkle', chars: 'plus', analytics: 'chart', bundles: 'gift', codes: 'gift', users: 'users', listings: 'tag', log: 'list' };
 let sub = 'stats', root = null;
 const body = () => root.querySelector('#ad-body');
 const retryable = (fn, e) => { body().innerHTML = errorHtml(e); body().querySelector('[data-act=retry]').onclick = fn; };
@@ -206,7 +207,7 @@ function codeForm() {
     } catch (er) { fail(er); }
   });
 }
-const VIEWS = { stats, shop, banners: bannersView, events: () => eventsView(body()), analytics: () => analyticsView(body()), bundles: () => bundlesView(body()), chars: () => charsView(body()), codes: codesView, users: userView, listings: () => listings(true), log };
+const VIEWS = { watch: () => watchView(body()), mail: () => mailAdminView(body()), stats, shop, banners: bannersView, events: () => eventsView(body()), analytics: () => analyticsView(body()), bundles: () => bundlesView(body()), chars: () => charsView(body()), codes: codesView, users: userView, listings: () => listings(true), log };
 function show(k) {
   sub = k;
   root.querySelectorAll('[data-sub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sub === k)));
@@ -251,5 +252,6 @@ export function mount(el) {
     }
   };
   bindExt(root.querySelector('#ad-body'));
+  bindWatch(root.querySelector('#ad-body'));
   show(sub);
 }

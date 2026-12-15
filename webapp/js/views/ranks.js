@@ -4,13 +4,24 @@ import { t, num } from '../i18n.js';
 import { esc, icon, skeleton, errorHtml, emptyHtml, safeUrl, initial, money } from '../ui.js';
 
 let kind = 'coins';
-const KINDS = ['coins', 'waifus', 'streak'];
+const KINDS = ['coins', 'waifus', 'streak', 'guilds'];
 const score = (k, v) => k === 'coins' ? money(v) : k === 'streak' ? t('ranks.days', { n: num(v) }) : num(v);
 const medal = i => ['🥇', '🥈', '🥉'][i] || String(i + 1);
 
 async function load(root) {
   const box = root.querySelector('#rk'); box.innerHTML = skeleton(6, 56).replace('grid2', 'stack');
   try {
+    if (kind === 'guilds') {
+      const g = await api('/api/ranks/guilds');
+      const gc = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#6d4bd8';
+      const row = (r, i) => `<button class="row grow${r.me ? ' me' : ''}${i < 3 ? ' podium p' + (i + 1) : ''}" data-g="${esc(r.id)}"><span class="n">${medal(i)}</span>
+        <span class="av gem" style="background:${gc(r.color)}">${esc(initial(r.name))}</span>
+        <span class="who ell">${esc(r.name)}${r.me ? ` <em class="you">${esc(t('ranks.you'))}</em>` : ''}<small class="mute">${icon('users', 11)} ${num(r.members)}</small></span><span class="v">${esc(t('ranks.power', { n: num(r.power) }))}</span></button>`;
+      const inTopG = g.top.some(x => x.me);
+      box.innerHTML = (g.top.length ? g.top.map(row).join('') : emptyHtml(t('ranks.noGuilds'), t('ranks.noGuildsSub')))
+        + (!inTopG && g.me ? `<div class="gap">⋯</div>${row({ ...g.me, me: true }, g.me.rank - 1).replace(/<span class="n">[^<]*<\/span>/, `<span class="n">${num(g.me.rank)}</span>`)}` : '');
+      return;
+    }
     const r = await api('/api/leaderboard?kind=' + kind);
     const inTop = r.top.some(u => u.me);
     box.innerHTML = (r.top.length ? r.top.map((u, i) => `<div class="row${u.me ? ' me' : ''}${i < 3 ? ' podium p' + (i + 1) : ''}"><span class="n">${medal(i)}</span>
@@ -24,6 +35,7 @@ export function mount(root) {
     <div class="seg">${KINDS.map(k => `<button data-k="${k}" aria-pressed="${kind === k}">${esc(t('ranks.' + k))}</button>`).join('')}</div><div id="rk"></div>`;
   root.onclick = e => {
     if (e.target.closest('[data-act=retry]')) return load(root);
+    const gb = e.target.closest('[data-g]'); if (gb) return document.dispatchEvent(new CustomEvent('wc:guild', { detail: { id: gb.dataset.g } }));
     const b = e.target.closest('[data-k]'); if (!b) return;
     kind = b.dataset.k; root.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); load(root);
   };

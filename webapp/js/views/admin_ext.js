@@ -184,7 +184,7 @@ function line(vals, labels, col) {
 export async function analyticsView(box) {
   box.innerHTML = skeleton(6, 80);
   try {
-    const d = await api('/api/admin/analytics?days=' + adays);
+    const [d, gr] = await Promise.all([api('/api/admin/analytics?days=' + adays), api('/api/admin/groups?days=' + adays).catch(() => ({ items: [], total_spawns: 0, total_caught: 0 }))]);
     const labels = d.dau.map((_, i) => new Date((d.start + i * 86400) * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
     const a = css('--accent'), b = css('--accent2'), T = d.totals;
     const tile = (k, v) => `<div class="stat"><small>${esc(t('admin.an.' + k))}</small><b>${num(v)}</b></div>`;
@@ -195,7 +195,8 @@ export async function analyticsView(box) {
       <div class="rcard"><h2 class="ch-t">${esc(t('admin.an.new'))}</h2>${bars([d.new_users], labels, [b])}</div>
       <div class="rcard"><h2 class="ch-t">${esc(t('admin.an.econ'))}</h2>${bars([d.minted, d.spent], labels, [a, b])}
         <div class="legend"><span><i style="background:${a}"></i>${esc(t('admin.an.minted'))} ${num(T.minted)}</span><span><i style="background:${b}"></i>${esc(t('admin.an.spent'))} ${num(T.spent)}</span></div></div>
-      <div class="rcard"><h2 class="ch-t">${esc(t('admin.an.sources'))}</h2>${d.breakdown.length ? d.breakdown.map(w => `<div class="kv"><span>${esc(t('admin.why.' + w.why) === 'admin.why.' + w.why ? w.why : t('admin.why.' + w.why))} <em class="mute" style="font-style:normal">×${num(w.n)}</em></span><b>${w.in ? '+' + num(w.in) : ''}${w.in && w.out ? ' / ' : ''}${w.out ? '−' + num(w.out) : ''}</b></div>`).join('') : emptyHtml(t('admin.none'))}</div>`;
+      <div class="rcard"><h2 class="ch-t">${esc(t('admin.an.sources'))}</h2>${d.breakdown.length ? d.breakdown.map(w => `<div class="kv"><span>${esc(t('admin.why.' + w.why) === 'admin.why.' + w.why ? w.why : t('admin.why.' + w.why))} <em class="mute" style="font-style:normal">×${num(w.n)}</em></span><b>${w.in ? '+' + num(w.in) : ''}${w.in && w.out ? ' / ' : ''}${w.out ? '−' + num(w.out) : ''}</b></div>`).join('') : emptyHtml(t('admin.none'))}</div>
+      <div class="rcard"><h2 class="ch-t">${icon('users', 16)} ${esc(t('watch.groups'))}</h2><p class="mute" style="margin:0 0 8px">${esc(t('watch.totals', { s: num(gr.total_spawns), c: num(gr.total_caught) }))}</p>${gr.items.length ? gr.items.map((r, i) => `<div class="kv"><span class="ell"><em class="mute" style="font-style:normal">${i + 1}.</em> ${esc(r.title)}</span><b>${num(r.spawns)} <small class="mute">· ${r.rate}%</small></b></div>`).join('') : emptyHtml(t('admin.none'))}</div>`;
   } catch (e) { box.innerHTML = errorHtml(e); box.querySelector('[data-act=retry]').onclick = () => analyticsView(box); }
 }
 
