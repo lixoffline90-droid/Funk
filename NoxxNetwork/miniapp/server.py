@@ -8,18 +8,21 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pymongo.errors import PyMongoError
 
-from . import admin, adminchars, analytics, bundles, guild, social, styles, daily, events, games, market, profile, redeem, rewards, session, shop, wishlist
+from . import admin, adminchars, analytics, bundles, guild, mail, social, styles, watch, daily, events, games, market, profile, redeem, rewards, session, shop, wishlist
 from .deps import (LOGGER, TOKEN, WEBROOT, browser_tokens_col, redeem_col, coins_col, badges_col, banned_users_col, banners_col, daily_col, is_admin,
                    market_col, mines_col, settings_col, shop_items, shop_purchases, wheel_col, referrals_col, ad_stats_col,
                    ad_tickets_col, wishlist_col, events_col, econ_col, dau_col, friends_col, guilds_col, guild_members_col,
-                   bundles_col, bundle_buys_col)
-from .util import ApiError, RateLimiter
+                   bundles_col, bundle_buys_col, mail_col, mail_state_col, flags_col, user_day_col, group_stats_col, profile_views_col)
+from .util import ApiError, RateLimiter, client_ip, flag
 
 import os
 
 READ_LIMITER = RateLimiter(int(os.getenv("API_READ_LIMIT", "120")))
 WRITE_LIMITER = RateLimiter(int(os.getenv("API_WRITE_LIMIT", "40")))
 _ban_cache: dict[int, tuple[float, bool]] = {}
+AUTH_FAIL = RateLimiter(int(os.getenv("API_AUTH_FAIL_LIMIT", "25")), 60)     # bad credentials per IP per minute
+ADMIN_MAX_AGE = int(os.getenv("ADMIN_AUTH_MAX_AGE", "21600"))                 # admin writes need a launch < 6h old
+
 
 ADS_ON = bool(os.getenv("ADSGRAM_BLOCK_ID", "").strip())
 _ADS = " https://sad.adsgram.ai https://*.adsgram.ai" if ADS_ON else ""
@@ -41,11 +44,13 @@ def verify_init_data(init_data: str, max_age: int = 86400):
         calc = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(calc, got):
             return None
-        if time.time() - int(pairs.get("auth_date", 0)) > max_age:
+        age = time.time() - int(pairs.get("auth_date", 0))
+        if age > max_age or age < -300:
             return None
         user = json.loads(pairs["user"])
         if not (isinstance(user, dict) and isinstance(user.get("id"), int)):
             return None
+        user["_age"] = int(age)
         sp = pairs.get("start_param", "")
         if sp:
             user["_start"] = sp[:64]
@@ -89,6 +94,9 @@ async def secure_mw(request: web.Request, handler):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    resp.headers["Strict-Transport-Security"] = "max-age=31536000"
+    resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     if request.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
         ms = (time.monotonic() - start) * 1000
@@ -107,11 +115,17 @@ async def auth_mw(request: web.Request, handler):
     if not user and request.headers.get("X-Session"):
         user = session.verify_session(request.headers["X-Session"])
     if not user:
+        wait = AUTH_FAIL.check(hash(client_ip(request)))
+        if wait:
+            raise ApiError("Too many failed attempts.", 429, "rate_limited", retry_after=wait)
         raise ApiError("Please reopen the app from Telegram.", 401)
     uid = user["id"]
+    if request.path.startswith("/api/admin/") and request.method != "GET" and user.get("_age", 0) > ADMIN_MAX_AGE:
+        raise ApiError("Your session is too old for admin changes. Close and reopen the app.", 401, "stale_auth")
     limiter = WRITE_LIMITER if request.method != "GET" else READ_LIMITER
     wait = limiter.check(uid)
     if wait:
+        flag(uid, "rate_limit", request.path)
         raise ApiError("Too many requests. Slow down a little.", 429, "rate_limited", retry_after=wait)
     if await _is_banned(uid):
         raise ApiError("Your account is restricted.", 403, "banned")
@@ -235,6 +249,12 @@ def build_app() -> web.Application:
         g("/api/bundles", bundles.api_bundles), p("/api/bundles/buy", bundles.api_bundle_buy),
         g("/api/admin/bundles", bundles.api_admin_bundles), p("/api/admin/bundles/save", bundles.api_admin_bundle_save),
         p("/api/admin/bundles/delete", bundles.api_admin_bundle_delete), g("/api/admin/analytics", analytics.api_analytics),
+        g("/api/ranks/guilds", guild.api_guild_rank),
+        g("/api/mail", mail.api_mail), p("/api/mail/read", mail.api_mail_read),
+        g("/api/admin/mail", mail.api_admin_mail), p("/api/admin/mail/send", mail.api_admin_mail_send),
+        p("/api/admin/mail/delete", mail.api_admin_mail_delete),
+        g("/api/admin/groups", watch.api_groups), g("/api/admin/suspicious", watch.api_suspicious),
+        p("/api/admin/suspicious/dismiss", watch.api_suspicious_dismiss),
         g("/api/admin/chars", adminchars.api_chars), p("/api/admin/chars/save", adminchars.api_char_save),
     ])
     app.router.add_get("/{sub:(css|js|lang|assets)}/{path:.+}", static_file)
@@ -269,6 +289,15 @@ async def _indexes():
         (guild_members_col, "user_id", {"unique": True}),
         (guild_members_col, "guild_id", {}),
         (bundles_col, "id", {"unique": True}),
+        (mail_col, [("created_at", -1)], {}),
+        (mail_state_col, "user_id", {"unique": True}),
+        (flags_col, [("user_id", 1), ("kind", 1), ("day", 1)], {"unique": True}),
+        (flags_col, "day", {}),
+        (user_day_col, [("user_id", 1), ("day", 1)], {"unique": True}),
+        (user_day_col, "day", {}),
+        (group_stats_col, [("chat_id", 1), ("day", 1)], {"unique": True}),
+        (group_stats_col, "day", {}),
+        (profile_views_col, [("user_id", 1), ("viewer", 1), ("day", 1)], {"unique": True}),
         (bundle_buys_col, [("user_id", 1), ("bundle_id", 1)], {"unique": True}),
         (coins_col, [("coins", -1)], {}),
         (market_col, [("seller_id", 1), ("status", 1)], {}),

@@ -9,21 +9,21 @@ from pymongo.errors import DuplicateKeyError
 from . import daily, events
 from .deps import (BOT_USERNAME, LOGGER, WEBAPP_URL, ad_stats_col, ad_tickets_col, application, coins_col,
                    daily_col, pm_users_col, referrals_col, settings_col, user_collection, wheel_col, db)
-from .util import ApiError, RateLimiter, body, credit, get_balance, now, ok, to_int, user_lock
+from .util import ApiError, RateLimiter, body, credit, flag, get_balance, now, ok, to_int, user_lock
 
 DAY = 86400
 today = daily.today
 
 # ═════════════════════════ lucky wheel ═════════════════════════
 def _prizes() -> list[tuple[int, float]]:
-    raw = os.getenv("WHEEL_PRIZES", "50:30,60:25,70:18,80:10,90:7,100:4,250:1.5,500:0.5,0:4")
+    raw = os.getenv("WHEEL_PRIZES", "50:30,100:25,200:18,300:10,500:7,1000:4,2500:1.5,5000:0.5,0:4")
     try:
         out = [(int(a), float(w)) for a, w in (p.split(":") for p in raw.split(",") if p.strip())]
         if len(out) >= 4 and all(w > 0 for _, w in out):
             return out
     except ValueError:
         pass
-    return [(50, 30), (60, 25), (70, 18), (80, 10), (90, 7), (100, 4), (250, 1.5), (500, 0.5), (0, 4)]
+    return [(50, 30), (100, 25), (200, 18), (300, 10), (500, 7), (1000, 4), (2500, 1.5), (5000, 0.5), (0, 4)]
 
 
 PRIZES = _prizes()
@@ -197,6 +197,7 @@ async def api_ads_claim(request):
         if not tk or tk["status"] != "open" or t - tk["created_at"] > 900:
             raise ApiError("This ad session is no longer valid. Start again.", 409, "ads_invalid")
         if t - tk["created_at"] < ADS_MIN_WATCH:
+            flag(uid, "ads_fast", "claimed before the ad could finish")
             raise ApiError("Watch the whole ad to get the reward.", 409, "ads_too_fast")
         st = await ads_state(uid)
         if st["remaining"] <= 0:

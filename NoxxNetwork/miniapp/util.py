@@ -126,14 +126,19 @@ async def get_balance(uid: int) -> int:
 _bg: set = set()
 
 
-def track(why: str, inn: int = 0, out: int = 0) -> None:
-    """Fire-and-forget economy ledger (per UTC day and reason) used by the admin analytics page."""
-    from .deps import econ_col
+def track(why: str, inn: int = 0, out: int = 0, uid: int | None = None) -> None:
+    """Fire-and-forget economy ledger (per UTC day and reason) used by the admin analytics page.
+    With a user id it also keeps a per-user daily total, which the suspicious-activity page reads."""
+    from .deps import econ_col, user_day_col
 
     async def run():
         try:
-            await econ_col.update_one({"day": now() // 86400, "why": why},
+            day = now() // 86400
+            await econ_col.update_one({"day": day, "why": why},
                                       {"$inc": {"in": int(inn), "out": int(out), "n": 1}}, upsert=True)
+            if uid is not None and inn:
+                await user_day_col.update_one({"user_id": uid, "day": day},
+                                              {"$inc": {"in": int(inn), f"by.{why}": int(inn)}}, upsert=True)
         except Exception:
             pass
     try:
@@ -146,7 +151,7 @@ def track(why: str, inn: int = 0, out: int = 0) -> None:
 
 async def credit(uid: int, amount: int, why: str = "other") -> None:
     await coins_col.update_one({"user_id": uid}, {"$inc": {"coins": int(amount)}}, upsert=True)
-    track(why, inn=amount)
+    track(why, inn=amount, uid=uid)
 
 
 async def debit(uid: int, amount: int, why: str = "other") -> int | None:
@@ -163,3 +168,27 @@ async def debit(uid: int, amount: int, why: str = "other") -> int | None:
 
 def now() -> int:
     return int(time.time())
+
+
+def flag(uid: int, kind: str, detail: str = "") -> None:
+    """Fire-and-forget: remember that a user did something worth a second look (shown to admins)."""
+    from .deps import flags_col
+
+    async def run():
+        try:
+            await flags_col.update_one({"user_id": uid, "kind": kind, "day": now() // 86400},
+                                       {"$inc": {"n": 1}, "$set": {"last": now(), "detail": str(detail)[:120]}}, upsert=True)
+        except Exception:
+            pass
+    try:
+        t = asyncio.get_running_loop().create_task(run())
+        _bg.add(t)
+        t.add_done_callback(_bg.discard)
+    except RuntimeError:
+        pass
+
+
+def client_ip(request) -> str:
+    """Real client address behind the host's proxy (the proxy appends it as the LAST X-Forwarded-For entry)."""
+    fwd = request.headers.get("X-Forwarded-For", "")
+    return (fwd.split(",")[-1].strip() if fwd else "") or request.remote or "?"

@@ -8,8 +8,8 @@ from pymongo.errors import DuplicateKeyError
 from . import badges, styles
 from .admin import _find_user
 from .deps import (BOT_USERNAME, application, coins_col, daily_col, friends_col, guild_members_col, guilds_col,
-                   settings_col, user_collection)
-from .tiers import card
+                   profile_views_col, settings_col, user_collection)
+from .tiers import TIERS, card, tier_of
 from .util import ApiError, RateLimiter, body, clean_str, ok, text_arg, to_int, now
 
 MAX_FRIENDS = 50
@@ -105,8 +105,28 @@ async def api_user_profile(request):
     pinned_ids = (s or {}).get("pinned_badges", [])
     pinned = [v for i in pinned_ids for v in views if v["id"] == i and v["unlocked"]]
     style = (s or {}).get("profile_style", "default")
+    tiers = {k: 0 for k in TIERS}
+    best = None
+    for c in chars:
+        tr = tier_of(c.get("rarity"))
+        tiers[tr] = tiers.get(tr, 0) + 1
+        if tr != "event" and (best is None or TIERS.index(tr) > TIERS.index(tier_of(best.get("rarity")))):
+            best = c
+    seen = 0
+    if viewer != uid:                                                   # unique visitors per day
+        try:
+            await profile_views_col.insert_one({"user_id": uid, "viewer": viewer, "day": now() // 86400})
+        except DuplicateKeyError:
+            pass
+    seen = await profile_views_col.count_documents({"user_id": uid})
+    joined = (s or {}).get("_id").generation_time.timestamp() if (s or {}).get("_id") else 0
+    mutual = 0
+    if viewer != uid:
+        fv = {r["b"] if r["a"] == viewer else r["a"] async for r in friends_col.find({"$or": [{"a": viewer}, {"b": viewer}], "status": "accepted"})}
+        mutual = await friends_col.count_documents({"$or": [{"a": uid, "b": {"$in": list(fv)}}, {"b": uid, "a": {"$in": list(fv)}}], "status": "accepted"}) if fv else 0
     return ok({**base, "private": False, "rank": rank, "waifus": len(chars), "streak": int(daily.get("best", 0)),
-               "favourites": fav, "badges": pinned, "badges_unlocked": sum(1 for v in views if v["unlocked"]),
+               "tiers": tiers, "rarest": card(best) if best else None, "joined": int(joined), "views": seen, "mutual": mutual,
+               "badges_total": len(views), "favourites": fav, "badges": pinned, "badges_unlocked": sum(1 for v in views if v["unlocked"]),
                "style": style if style in styles.IDS else "default",
                "link": f"https://t.me/{(BOT_USERNAME or '').lstrip('@')}?start=u_{uid}"})
 

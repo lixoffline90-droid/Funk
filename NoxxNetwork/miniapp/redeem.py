@@ -6,7 +6,7 @@ import time
 
 from .deps import LOGGER, collection, redeem_col, user_collection
 from .tiers import card
-from .util import ApiError, RateLimiter, body, clean_str, credit, get_balance, now, ok, to_int, user_lock
+from .util import ApiError, RateLimiter, body, clean_str, credit, flag, get_balance, now, ok, to_int, user_lock
 from .admin import need_admin, log
 
 CODE_RE = re.compile(r"^[A-Z0-9]{4,20}$")
@@ -23,20 +23,27 @@ def _view(c: dict) -> dict:
             "created_at": int(c.get("created_at") or 0)}
 
 
-async def api_redeem(request):
-    u = request["user"]
+async def redeem_code(u: dict, raw) -> dict:
+    """Redeem a code for a Telegram user dict {id, username, first_name}. Shared by the Mini App and the bot's /redeem.
+    Returns {"kind": "coins"|"waifu", ...}; raises ApiError with a user-readable message."""
     uid = u["id"]
-    code = clean_str((await body(request)).get("code"), 40).upper()
+    code = clean_str(raw, 40).upper()
+
+    def too_many(wait):
+        flag(uid, "redeem_guess", "wrong codes")
+        return ApiError("Too many wrong codes. Try again later.", 429, "rate_limited", retry_after=wait)
+
     if not CODE_RE.match(code):
         wait = FAILS.check(uid)
-        raise ApiError("Invalid code.", 429 if wait else 404, "rate_limited" if wait else "invalid_code",
-                       **({"retry_after": wait} if wait else {}))
+        if wait:
+            raise too_many(wait)
+        raise ApiError("Invalid code.", 404, "invalid_code")
     async with user_lock(uid):
         doc = await redeem_col.find_one({"code": code})
         if not doc:
             wait = FAILS.check(uid)
             if wait:
-                raise ApiError("Too many wrong codes. Try again later.", 429, "rate_limited", retry_after=wait)
+                raise too_many(wait)
             raise ApiError("Invalid or expired code.", 404, "invalid_code")
         v = _view(doc)
         if v["expires_at"] and v["expires_at"] < now():
@@ -63,16 +70,28 @@ async def api_redeem(request):
                     {"id": uid}, {"$push": {"characters": ch},
                                   "$setOnInsert": {"username": u.get("username"), "first_name": u.get("first_name")}},
                     upsert=True)
-                result = {"kind": "waifu", "card": card(ch)}
+                result = {"kind": "waifu", "card": card(ch), "character": ch}
         except Exception as exc:
             await redeem_col.update_one({"code": code}, {"$pull": {"redeemed_by": uid}})      # give the use back
             if isinstance(exc, ApiError):
                 raise
             LOGGER.error("[redeem] failed for %s: %s", uid, exc)
             raise ApiError("Could not redeem right now. Try again.", 500)
-        if mx > 0 and len(claimed.get("redeemed_by", [])) >= mx:
-            await redeem_col.delete_one({"code": code})                  # last use: same behaviour as the bot
-    return ok(result, balance=await get_balance(uid))
+        left = None
+        if mx > 0:
+            left = max(0, mx - len(claimed.get("redeemed_by", [])))
+            if left == 0:
+                await redeem_col.delete_one({"code": code})                  # last use: same behaviour as the bot
+        result["left"] = left
+    return result
+
+
+async def api_redeem(request):
+    u = request["user"]
+    result = await redeem_code(u, (await body(request)).get("code"))
+    result.pop("character", None)
+    result.pop("left", None)
+    return ok(result, balance=await get_balance(u["id"]))
 
 
 # ── admin ─────────────────────────────────────────────────────────────

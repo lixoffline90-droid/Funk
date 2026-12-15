@@ -7,7 +7,7 @@ import secrets
 import time
 
 from .deps import TOKEN, WEBAPP_URL, browser_tokens_col
-from .util import ApiError, RateLimiter, body, now, ok
+from .util import ApiError, RateLimiter, body, client_ip, now, ok
 
 LINK_TTL = 120
 SESSION_TTL = 12 * 3600
@@ -57,7 +57,7 @@ async def api_session_browser(request):
 
 
 async def api_auth_browser(request):
-    ip = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote or "?")
+    ip = client_ip(request)
     if IP_LIMIT.check(hash(ip)):
         raise ApiError("Too many attempts.", 429, "rate_limited")
     token = str((await body(request)).get("token", ""))[:100]

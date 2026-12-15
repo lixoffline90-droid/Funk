@@ -186,3 +186,26 @@ async def api_admin_guild_delete(request):
     res = await guilds_col.delete_one({"id": gid})
     await log(request, "guild.delete", gid)
     return ok(ok=bool(res.deleted_count))
+
+
+_RANK: dict = {"t": 0, "rows": []}
+
+
+async def api_guild_rank(request):
+    """Public guild leaderboard (by power = waifus owned by members). No prizes, just bragging rights."""
+    uid = request["user"]["id"]
+    if now() - _RANK["t"] > 60:
+        gs = await guilds_col.find({}).limit(300).to_list(300)
+        rows = []
+        for g in gs:
+            mem = await _members(g["id"])
+            v = await _view(g, mem, 0)
+            rows.append({"id": g["id"], "name": g["name"], "color": v["color"], "members": v["members"], "power": v["power"],
+                         "member_ids": [m["user_id"] for m in mem]})
+        rows.sort(key=lambda r: (-r["power"], -r["members"], r["name"].lower()))
+        _RANK.update(t=now(), rows=rows)
+    rows = _RANK["rows"]
+    mine = next((i for i, r in enumerate(rows) if uid in r["member_ids"]), None)
+    top = [{"id": r["id"], "name": r["name"], "color": r["color"], "members": r["members"], "power": r["power"],
+            "me": i == mine} for i, r in enumerate(rows[:20])]
+    return ok(top=top, total=len(rows), me=None if mine is None else {"rank": mine + 1, **{k: rows[mine][k] for k in ("id", "name", "color", "members", "power")}})

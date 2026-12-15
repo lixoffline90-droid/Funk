@@ -3,7 +3,7 @@ import asyncio
 import re
 import time
 
-from . import analytics, badges, daily, events, rewards, styles
+from . import analytics, badges, daily, events, mail, rewards, styles
 from .deps import (friends_col, LOGGER, BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
                    daily_col, is_admin, market_col, market_locks_col, settings_col, user_collection)
 from .games import mines_config
@@ -85,6 +85,7 @@ async def api_me(request):
         "badges": badges.summary(views), "pinned": _pinned(views, sett["pinned_badges"]),
         "mines": mines_config(),
         "referral_bonus": ref["invited_reward"] if ref else 0,
+        "mail_unread": await mail.unread(uid),
         "friend_requests": await friends_col.count_documents({"$or": [{"a": uid}, {"b": uid}], "status": "pending", "from": {"$ne": uid}}),
     })
 
