@@ -149,3 +149,12 @@ Admin: `GET /api/admin/events`, `POST /api/admin/events/save {id?, title, subtit
 - Bundles / flash sale: `GET /api/bundles`, `POST /api/bundles/buy`; admin `GET /api/admin/bundles`, `POST /api/admin/bundles/{save,delete}`
 - Admin analytics: `GET /api/admin/analytics?days=7..60` (DAU, new users, minted/spent, breakdown by reason). History starts from this version.
 - Public link: `https://t.me/<bot>?start=u_<id>` (bot replies with a WebApp button; needs `WEBAPP_URL`).
+
+## v5 — mailbox, guild ranks, watchtower
+- Mail: `GET /api/mail` → `{items,unread}` (items: id,title,body,kind,link,label,image,pinned,new,created_at); `POST /api/mail/read`; `/api/me` has `mail_unread`
+- Admin mail: `GET /api/admin/mail`, `POST /api/admin/mail/send {title,body,kind,link,label,image,days,pinned}` (link: https or `tab:<name>`, image: https), `POST /api/admin/mail/delete {id}`
+- Guild leaderboard (no prizes): `GET /api/ranks/guilds` → `{top[20],total,me}` ranked by power (waifus owned by members), cached 60 s
+- Public profile adds: `tiers`, `rarest`, `joined`, `views` (unique visitors/day), `mutual`, `badges_total`
+- Admin: `GET /api/admin/suspicious`, `POST /api/admin/suspicious/dismiss {id}`, `GET /api/admin/groups?days=` (top groups by waifu spawns; bot records them via `watch.record_spawn`)
+- Bot: `/redeem CODE` now redeems Edoller codes as well as waifu codes (same engine as the app); sudo `/create_coincode amount [max_uses] [CODE]`
+- Security: admin writes return 401 `stale_auth` when the Telegram launch is older than `ADMIN_AUTH_MAX_AGE`; bad credentials are throttled per IP; `initData` from the future is rejected; extra headers (Permissions-Policy, HSTS, CORP)
