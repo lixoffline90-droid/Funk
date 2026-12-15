@@ -44,7 +44,7 @@ def init_data(uid, name="U", token=TOKEN, age=0, start=None):
 async def cli():
     for n in await _db.list_collection_names():
         await _db.drop_collection(n)
-    server.READ_LIMITER.hits.clear(); server.WRITE_LIMITER.hits.clear(); server._ban_cache.clear(); server.analytics._seen.clear()
+    server.READ_LIMITER.hits.clear(); server.WRITE_LIMITER.hits.clear(); server.AUTH_FAIL.hits.clear(); server._ban_cache.clear(); server.analytics._seen.clear()
     chars = [{"id": str(i), "name": f"Char{i}", "anime": "A", "rarity": r, "img_url": "https://x/y.png"}
              for i, r in enumerate(["⚪ Common", "🟣 Rare", "🟡 Legendary", "🔮 Mythical", "💮 Exclusive", "🪔 Diwali edition"], 1)]
     await fake.collection.insert_many([dict(c) for c in chars])
@@ -469,3 +469,80 @@ async def test_analytics(cli):
     s, d = await get(cli, "/api/admin/analytics?days=7", SUDO)
     assert s == 200 and len(d["dau"]) == 7 and d["dau"][-1] == 2 and d["totals"]["active_1d"] == 2 and d["new_users"][-1] >= 2
     assert d["minted"][-1] >= 500 and any(x["why"] == "daily" for x in d["breakdown"])
+
+
+async def test_bot_redeem_shares_engine(cli):
+    """The bot's /redeem calls redeem_code(): coin codes must pay out there too."""
+    from NoxxNetwork.miniapp.redeem import redeem_code
+    from NoxxNetwork.miniapp.util import ApiError
+    await post(cli, "/api/admin/codes/create", {"kind": "coins", "amount": 250, "max_uses": 1, "code": "BOTCOIN"}, SUDO)
+    r = await redeem_code({"id": ALICE, "username": "u100", "first_name": "Alice"}, "botcoin")
+    assert r["kind"] == "coins" and r["amount"] == 250 and r["left"] == 0
+    assert (await get(cli, "/api/me"))[1]["balance"] == 5250
+    with pytest.raises(ApiError) as e:
+        await redeem_code({"id": BOB}, "BOTCOIN")
+    assert e.value.code == "invalid_code"
+    await post(cli, "/api/admin/codes/create", {"kind": "waifu", "waifu_id": "4", "code": "BOTWAIFU"}, SUDO)
+    r = await redeem_code({"id": BOB, "first_name": "Bob"}, "BOTWAIFU")
+    assert r["kind"] == "waifu" and r["character"]["id"] == "4"
+
+
+async def test_mail(cli):
+    m = {"title": "Hello", "body": "Welcome <b>all</b>", "kind": "event", "link": "tab:rewards", "label": "Open"}
+    assert (await post(cli, "/api/admin/mail/send", m, ALICE))[0] == 403
+    assert (await post(cli, "/api/admin/mail/send", {"title": "x"}, SUDO))[0] == 400
+    assert (await post(cli, "/api/admin/mail/send", {**m, "link": "javascript:alert(1)"}, SUDO))[0] == 400
+    assert (await post(cli, "/api/admin/mail/send", {**m, "image": "http://x/y.png"}, SUDO))[0] == 400
+    s, d = await post(cli, "/api/admin/mail/send", m, SUDO); assert s == 200
+    assert (await get(cli, "/api/me"))[1]["mail_unread"] == 1
+    s, d = await get(cli, "/api/mail"); assert d["unread"] == 1 and d["items"][0]["title"] == "Hello" and d["items"][0]["link"] == "tab:rewards"
+    await post(cli, "/api/mail/read")
+    assert (await get(cli, "/api/me"))[1]["mail_unread"] == 0 and (await get(cli, "/api/me", BOB))[1]["mail_unread"] == 1
+    s, d = await get(cli, "/api/admin/mail", SUDO); mid = d["items"][0]["id"]
+    assert (await post(cli, "/api/admin/mail/delete", {"id": mid}, SUDO))[1]["ok"] is True
+    assert (await get(cli, "/api/mail", BOB))[1]["items"] == []
+
+
+async def test_guild_rank_and_profile_extras(cli):
+    s, d = await post(cli, "/api/guild/create", {"name": "Moon Club"}); gid = d["id"]
+    await post(cli, "/api/guild/join", {"id": gid}, BOB)
+    await post(cli, "/api/guild/create", {"name": "Tiny Crew"}, SUDO) if False else None
+    s, d = await get(cli, "/api/ranks/guilds")
+    assert s == 200 and d["top"][0]["name"] == "Moon Club" and d["top"][0]["power"] == 3 and d["top"][0]["me"] and d["me"]["rank"] == 1
+    s, d = await get(cli, f"/api/user?id={BOB}", ALICE)
+    assert d["tiers"]["legendary"] == 1 and d["rarest"]["tier"] == "legendary" and d["views"] == 1 and d["badges_total"] >= 1
+    await get(cli, f"/api/user?id={BOB}", ALICE)                      # same viewer, same day: not counted twice
+    assert (await get(cli, f"/api/user?id={BOB}", ALICE))[1]["views"] == 1
+
+
+async def test_watch_suspicious_and_groups(cli):
+    import asyncio
+    from NoxxNetwork.miniapp import watch
+    from NoxxNetwork.miniapp.util import credit
+    assert (await get(cli, "/api/admin/suspicious", ALICE))[0] == 403
+    await credit(BOB, watch.EARN_LIMIT + 10, "wheel")
+    for _ in range(7):
+        await post(cli, "/api/redeem", {"code": "WRONG123"}, ALICE)
+    await asyncio.sleep(0.1)
+    s, d = await get(cli, "/api/admin/suspicious", SUDO)
+    kinds = {i["id"]: {r["kind"] for r in i["reasons"]} for i in d["items"]}
+    assert "earn" in kinds[BOB] and "redeem_guess" in kinds[ALICE]
+    await post(cli, "/api/admin/suspicious/dismiss", {"id": BOB}, SUDO)
+    assert BOB not in {i["id"] for i in (await get(cli, "/api/admin/suspicious", SUDO))[1]["items"]}
+    await watch.record_spawn(-1001, "Cool Group"); await watch.record_spawn(-1001, "Cool Group"); await watch.record_spawn(-1001, "Cool Group", caught=True)
+    await watch.record_spawn(-1002, "Quiet")
+    s, d = await get(cli, "/api/admin/groups?days=7", SUDO)
+    assert d["items"][0]["title"] == "Cool Group" and d["items"][0]["spawns"] == 2 and d["items"][0]["caught"] == 1 and d["total_spawns"] == 3
+
+
+async def test_security_extras(cli):
+    r = await cli.get("/health"); assert "Permissions-Policy" in r.headers and "Strict-Transport-Security" in r.headers
+    # admin writes need a recent launch
+    old = {"X-Init-Data": init_data(OWNER, age=7 * 3600)}
+    r = await cli.post("/api/admin/mail/send", json={"title": "a", "body": "b"}, headers=old); assert r.status == 401 and (await r.json())["code"] == "stale_auth"
+    assert (await cli.get("/api/me", headers=old)).status == 200                      # normal use is fine
+    # initData from the future is rejected
+    assert (await cli.get("/api/me", headers={"X-Init-Data": init_data(ALICE, age=-3600)})).status == 401
+    # repeated bad credentials from one address get throttled
+    codes = [(await cli.get("/api/me", headers={"X-Init-Data": "bad"})).status for _ in range(30)]
+    assert codes[0] == 401 and codes[-1] == 429
