@@ -61,6 +61,10 @@ const IC = {
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
   share: '<circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="6" r="2.500"/><circle cx="18" cy="18" r="2.500"/><path d="M8.300 10.800l7.400-3.600M8.300 13.200l7.400 3.600"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 7.500l8.500 6 8.500-6"/>',
+  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.300 5.700M20 4v7h-7"/>',
 };
 export function icon(n, sz = 22) {

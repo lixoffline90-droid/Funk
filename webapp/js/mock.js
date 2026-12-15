@@ -50,6 +50,10 @@ const st = {
   incoming: [{ id: 3003, name: 'Daichi', username: 'daichi', style: 'default', waifus: 12 }], outgoing: [],
   guild: null,
   guilds: [{ id: 'g1', name: 'Moon Club', desc: 'Chill collectors', color: '#6d4bd8', owner_id: 3002, members: 12, max: 30, power: 480, chest: 600, joined: false }, { id: 'g2', name: 'Night Owls', desc: 'We play late', color: '#0f8b8d', owner_id: 3001, members: 30, max: 30, power: 910, chest: 1500, joined: false }],
+  mail: [
+    { id: 'm1', title: 'Diwali event is live!', body: 'Event waifus are in the shop and the wheel pays double all week.\nHappy Diwali, collectors!', link: 'tab:shop', label: 'Open shop', image: '', kind: 'event', created_at: Math.floor(Date.now() / 1000) - 3600, expires_at: 0, pinned: true },
+    { id: 'm2', title: 'Guilds are here', body: 'Create or join a guild, open the daily chest together and climb the Guild ranks.', link: '', label: '', image: '', kind: 'update', created_at: Math.floor(Date.now() / 1000) - 86400 * 2, expires_at: 0, pinned: false },
+  ], mailRead: 0,
   chest: false, style: 'default', publicProfile: true,
   bundles: [{ id: 'b1', title: 'Starter Pack', subtitle: 'Three waifus, one price', price: 900, worth: 2400, ends_at: Math.floor(Date.now() / 1000) + 5 * 3600, limit: 20, left: 7, accent: '#6d4bd8', cards: [], ids: ['101', '102', '106'], bought: false, owned_n: 0, active: true, sold: 13 }],
   extra: [], rar: [[1, '⚪', 'Common'], [2, '🌟', 'Galaxies'], [7, '🐦‍🔥', 'Marvelous'], [10, '🔮', 'Mythical'], [13, '🟡', 'Legendary'], [15, '🟣', 'Rare']],
@@ -100,7 +104,7 @@ function me() {
   return {
     id: ME.id, name: ME.name, username: ME.username, photo: null, balance: st.balance, rank: rank(), waifus: [...st.owned.values()].reduce((a, b) => a + b, 0),
     admin: IS_ADMIN, bot: 'WaifuCatcherBot', support: 'WaifuCatcherSupport', updates: 'WaifuCatcherNews', privacy_url: '', market_tax: 0.05,
-    friend_requests: st.incoming.length, settings: { ...st.settings, profile_style: st.style, public_profile: st.publicProfile }, favourites: favCards(), daily: daily(), badges: badgeSummary(), pinned: pinned(),
+    friend_requests: st.incoming.length, mail_unread: mailView().filter(x => x.new).length, settings: { ...st.settings, profile_style: st.style, public_profile: st.publicProfile }, favourites: favCards(), daily: daily(), badges: badgeSummary(), pinned: pinned(),
     mines: { min: 10, max: 100000, grid: 25, modes: [{ id: 'easy', mines: 3, first: 1.1 }, { id: 'medium', mines: 5, first: 1.21 }, { id: 'hard', mines: 10, first: 1.62 }] },
   };
 }
@@ -122,8 +126,9 @@ const publicUser = id => {
   const all = [...st.friends, ...st.incoming, { id: 3004, name: 'Ken', username: 'ken', style: 'neon', waifus: 12 }];
   const u = all.find(x => x.id === id); if (!u) bad('User not found.', 'not_found', 404);
   const fr = st.friends.some(x => x.id === id) ? 'friends' : st.incoming.some(x => x.id === id) ? 'received' : st.outgoing.some(x => x.id === id) ? 'sent' : 'none';
-  return { id, name: u.name, username: u.username, friend: fr, guild: id === 3002 ? { id: 'g1', name: 'Moon Club', color: '#6d4bd8' } : null, private: false, rank: 3 + (id % 5), waifus: u.waifus, streak: 12, favourites: CARDS.slice(id % 9, id % 9 + 3), badges: badges().filter(b => b.unlocked).slice(0, 4), badges_unlocked: 9, style: u.style, link: 'https://t.me/WaifuCatcherBot?start=u_' + id };
+  return { id, name: u.name, username: u.username, friend: fr, tiers: { common: 5, rare: 4, epic: 2, legendary: 1, mythic: 0, event: 0 }, rarest: CARDS.find(c => c.tier === 'legendary') || CARDS[0], joined: 1735689600, views: 12 + id % 7, mutual: id % 3, badges_total: 24, guild: id === 3002 ? { id: 'g1', name: 'Moon Club', color: '#6d4bd8' } : null, private: false, rank: 3 + (id % 5), waifus: u.waifus, streak: 12, favourites: CARDS.slice(id % 9, id % 9 + 3), badges: badges().filter(b => b.unlocked).slice(0, 4), badges_unlocked: 9, style: u.style, link: 'https://t.me/WaifuCatcherBot?start=u_' + id };
 };
+const mailView = () => st.mail.map(x => ({ ...x, new: x.created_at > st.mailRead })).sort((a, b) => (b.pinned - a.pinned) || b.created_at - a.created_at);
 /* ---------- rewards helpers ---------- */
 const wheelState = () => ({ can_spin: !st.wheel.spun, prizes: st.wheel.prizes, seconds_to_reset: 86400 - (now() % 86400), last_prize: null, total_spins: st.wheel.spun ? 1 : 0 });
 const adsState = () => ({ enabled: true, block_id: 'demo', reward: 200, daily_limit: 10, watched_today: st.ads.count, remaining: Math.max(0, 10 - st.ads.count), min_watch: 0, cooldown_left: Math.max(0, st.ads.last + 5 - now()) });
@@ -306,6 +311,14 @@ export async function handle(path, body) {
     st.balance -= b.price; let got = 0; b.ids.forEach(i => { if (!st.owned.has(i)) { st.owned.set(i, 1); got++; } }); b.bought = true; b.left = Math.max(0, b.left - 1);
     return { balance: st.balance, got };
   }
+  if (p === '/api/mail') { const it = mailView(); return { items: it, unread: it.filter(x => x.new).length }; }
+  if (p === '/api/mail/read') { st.mailRead = now(); return { ok: true }; }
+  if (p === '/api/ranks/guilds') {
+    const all = [...st.guilds].sort((a, b) => b.power - a.power);
+    const top = all.map(g => ({ id: g.id, name: g.name, color: g.color, members: g.members, power: g.power, me: !!(st.guild && st.guild.id === g.id) }));
+    const i = st.guild ? top.findIndex(x => x.me) : -1;
+    return { top, total: top.length, me: i < 0 ? null : { rank: i + 1, ...top[i] } };
+  }
   if (p === '/api/redeem') {
     const code = String(B.code || '').trim().toUpperCase();
     const c = st.codes.find(x => x.code === code);
@@ -349,6 +362,27 @@ export async function handle(path, body) {
       addLog('code_create', code); return { ok: true, code };
     }
     if (p === '/api/admin/codes/delete') { st.codes = st.codes.filter(c => c.code !== String(B.code).toUpperCase()); addLog('code_delete', B.code); return { ok: true }; }
+    if (p === '/api/admin/mail') return { items: mailView().map(x => ({ ...x, new: false })) };
+    if (p === '/api/admin/mail/send') {
+      if (!B.title || !B.body) bad('A title and a message are required.');
+      st.mail.unshift({ id: 'm' + Date.now(), title: B.title, body: B.body, link: B.link || '', label: B.label || '', image: B.image || '', kind: B.kind || 'news', created_at: now(), expires_at: 0, pinned: !!B.pinned });
+      return { id: 'new' };
+    }
+    if (p === '/api/admin/mail/delete') { st.mail = st.mail.filter(x => x.id !== B.id); return { ok: true }; }
+    if (p === '/api/admin/groups') {
+      const items = [['Anime Hub 🌸', 912, 640], ['Waifu Lounge', 744, 598], ['Night Owls Chat', 530, 301], ['Chill Zone', 211, 190]].map(([title, spawns, caught], i) => ({ chat_id: -1000 - i, title, spawns, caught, rate: Math.round(caught / spawns * 100) }));
+      return { days: +(q.get('days') || 7), total_spawns: items.reduce((a, b) => a + b.spawns, 0), total_caught: items.reduce((a, b) => a + b.caught, 0), items };
+    }
+    if (p === '/api/admin/suspicious') {
+      if (st.suspDone === undefined) st.suspDone = [];
+      const all = [
+        { id: 5001, name: 'Rahul', username: 'rahul_x', score: 88, balance: 912000, reasons: [{ kind: 'earn', text: 'Very high earnings today', n: 640000, detail: 'wheel 400,000, ads 200,000' }, { kind: 'ads_fast', text: '', n: 9, detail: 'claimed before the ad could finish' }] },
+        { id: 5002, name: 'Zed', username: null, score: 52, balance: 1200, reasons: [{ kind: 'redeem_guess', text: '', n: 8, detail: 'wrong codes' }] },
+        { id: 5003, name: 'Mia', username: 'mia', score: 31, balance: 40, reasons: [{ kind: 'referrals', text: '', n: 7, detail: '' }] },
+      ];
+      return { items: all.filter(x => !st.suspDone.includes(x.id)), earn_limit: 300000 };
+    }
+    if (p === '/api/admin/suspicious/dismiss') { st.suspDone.push(+B.id); return { ok: true }; }
     if (p === '/api/admin/bundles') return { items: st.bundles.map(b => ({ ...bundleView(b), sold: b.sold, items: b.ids })) };
     if (p === '/api/admin/bundles/save') {
       if (!B.title || !B.items.length) bad('A title and at least one waifu are required.');

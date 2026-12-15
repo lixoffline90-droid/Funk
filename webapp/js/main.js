@@ -19,6 +19,7 @@ window.__wc = { missing, S }; // used by the dev/test scripts
 
 function renderTop() {
   $('#topbar').innerHTML = `<div class="brand"><span class="brand-mark">${icon('sparkle', 18)}</span><b>${esc(t('app.name'))}</b></div>
+    <button class="mailbtn" data-mail aria-label="${esc(t('mail.title'))}">${icon('mail', 20)}${S.me.mail_unread ? `<i class="mbadge">${S.me.mail_unread > 9 ? '9+' : S.me.mail_unread}</i>` : ''}</button>
     <div class="bal" title="${esc(t('common.balance'))}">${icon('coin', 16)}<span data-bal>${num(S.me.balance)}</span></div>`;
 }
 function renderNav() {
@@ -67,6 +68,7 @@ export async function refreshMe() {
 }
 
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-mail]')) { hap('light'); import('./views/mail.js').then(m => m.openMail()); return; }
   const n = e.target.closest('#nav [data-tab]');
   if (n) { hap('light'); go(n.dataset.tab); return; }
   const g = e.target.closest('[data-go]');
