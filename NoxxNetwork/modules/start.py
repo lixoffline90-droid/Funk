@@ -1,6 +1,7 @@
 """
 Start & Help — Rich UI with fancy small-caps font
 """
+import os
 import random
 import html as _html
 
@@ -261,7 +262,7 @@ CATEGORIES = {
         "emoji": "🎁",
         "title": "REDEEM CODES",
         "rows": [
-            ["/redeem", "Redeem a code to get a character"],
+            ["/redeem", "Redeem a code for a waifu or Edollers"],
         ],
     },
 }
@@ -464,6 +465,15 @@ async def start(update: Update, context: CallbackContext) -> None:
             await collection.insert_one(
                 {"_id": user_id, "first_name": first_name, "username": username}
             )
+            try:                                   # referral link: t.me/bot?start=ref_<id>
+                payload = (context.args or [""])[0]
+                if payload.startswith("ref_") and payload[4:].isdigit() and update.effective_chat.type == "private":
+                    from NoxxNetwork.miniapp.rewards import try_claim_referral
+                    got = await try_claim_referral(user_id, int(payload[4:]), first_name, assume_new=True)
+                    if got:
+                        await context.bot.send_message(user_id, f"🎁 Welcome bonus: +{got['invited_reward']:,} Edollers added!")
+            except Exception as e:
+                LOGGER.warning(f"[start] referral failed: {e}")
             try:
                 await context.bot.send_message(
                     chat_id=GROUP_ID,
@@ -485,6 +495,16 @@ async def start(update: Update, context: CallbackContext) -> None:
         LOGGER.warning(f"[start] user tracking failed: {e}")
 
     if update.effective_chat.type == "private":
+        payload = (context.args or [""])[0]
+        url = os.getenv("WEBAPP_URL", "").strip()
+        if url and payload[:2] in ("u_", "g_") and payload[2:].isalnum():        # public profile / guild link
+            try:
+                from telegram import InlineKeyboardButton as _B, InlineKeyboardMarkup as _M, WebAppInfo
+                await update.message.reply_text("👀 Tap below to open it in Waifu Catcher:",
+                                                reply_markup=_M([[_B("Open", web_app=WebAppInfo(url=f"{url}?open={payload}"))]]))
+                return
+            except Exception as e:
+                LOGGER.warning(f"[start] deep link failed: {e}")
         await _send_rich(update, build_start_html(first_name), kb=_start_kb())
         return
 

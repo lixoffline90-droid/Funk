@@ -184,109 +184,100 @@ async def create_code(update: Update, context: CallbackContext) -> None:
 # /redeem <code>  — Everyone  (with character image)
 # ───────────────────────────────────────────────────────────────
 async def redeem(update: Update, context: CallbackContext) -> None:
+    """/redeem <code>: works for waifu codes and Edoller (coin) codes. Same engine as the Mini App."""
+    from NoxxNetwork.miniapp.redeem import redeem_code
+    from NoxxNetwork.miniapp.util import ApiError, get_balance
+
     user = update.effective_user
-    user_id = user.id
     message = update.effective_message
-
     if not context.args:
-        await message.reply_text("U sᴀɢᴇ: /redeem <code>")
+        await message.reply_text("U sᴀɢᴇ: <code>/redeem CODE</code>", parse_mode='HTML')
+        return
+    try:
+        res = await redeem_code(
+            {'id': user.id, 'username': user.username, 'first_name': user.first_name}, context.args[0])
+    except ApiError as e:
+        icon = {'already_redeemed': '⚠️', 'rate_limited': '⏳'}.get(getattr(e, 'code', ''), '❌')
+        await message.reply_text(f"{icon} {escape(str(e.msg))}")
+        return
+    except Exception as exc:
+        LOGGER.error(f"/redeem failed for {user.id}: {exc}")
+        await message.reply_text("❌ Cᴏᴜʟᴅ ɴᴏᴛ ʀᴇᴅᴇᴇᴍ ʀɪɢʜᴛ ɴᴏᴡ. Tʀʏ ᴀɢᴀɪɴ.")
         return
 
-    code = str(context.args[0]).strip().upper()
-
-    code_doc = await redeem_codes_col.find_one({'code': code})
-    if not code_doc:
-        await message.reply_text("❌ Iɴᴠᴀʟɪᴅ ᴏʀ ᴇxᴘɪʀᴇᴅ ᴄᴏᴅᴇ.")
+    left = res.get('left')
+    tail = "⚠️ Lᴀsᴛ ᴜsᴇ — ᴄᴏᴅᴇ ᴇxᴘɪʀᴇᴅ." if left == 0 else (f"🔓 Rᴇᴍᴀɪɴɪɴɢ: {left}" if left else "")
+    if res['kind'] == 'coins':
+        bal = await get_balance(user.id)
+        await message.reply_text(
+            f"🎉 <b>Cᴏᴅᴇ Rᴇᴅᴇᴇᴍᴇᴅ!</b>\n\n💰 Yᴏᴜ ɢᴏᴛ <b>{res['amount']:,}</b> Eᴅᴏʟʟᴇʀs\n"
+            f"👛 Bᴀʟᴀɴᴄᴇ: <b>{bal:,}</b>" + (f"\n{tail}" if tail else ""),
+            parse_mode='HTML')
         return
 
-    redeemed_by = code_doc.get('redeemed_by', [])
-    if user_id in redeemed_by:
-        await message.reply_text("⚠️ Yᴏᴜ'ᴠᴇ ᴀʟʀᴇᴀᴅʏ ʀᴇᴅᴇᴇᴍᴇᴅ ᴛʜɪs ᴄᴏᴅᴇ!")
-        return
-
-    max_uses = int(code_doc.get('max_uses', 0))
-    if max_uses > 0 and len(redeemed_by) >= max_uses:
-        await redeem_codes_col.delete_one({'code': code})
-        await message.reply_text("❌ Tʜɪs ᴄᴏᴅᴇ ʜᴀs ʀᴇᴀᴄʜᴇᴅ ɪᴛs ᴍᴀxɪᴍᴜᴍ ᴜsᴇs.")
-        return
-
-    character = code_doc.get('character_data')
-    if not character:
-        character_id = code_doc.get('character_id')
-        character = await collection.find_one({'id': character_id})
-        if not character:
-            await redeem_codes_col.delete_one({'code': code})
-            await message.reply_text("❌ Cʜᴀʀᴀᴄᴛᴇʀ ɴᴏᴛ ғᴏᴜɴᴅ. Cᴏᴅᴇ ᴇxᴘɪʀᴇᴅ.")
-            return
-
-    # ─── Add to user's harem ──────────────────────────────────────
-    user_doc = await user_collection.find_one({'id': user_id})
-    if user_doc:
-        await user_collection.update_one(
-            {'id': user_id},
-            {'$push': {'characters': character}},
-        )
-        update_fields = {}
-        if user.username and user_doc.get('username') != user.username:
-            update_fields['username'] = user.username
-        if user.first_name and user_doc.get('first_name') != user.first_name:
-            update_fields['first_name'] = user.first_name
-        if update_fields:
-            await user_collection.update_one({'id': user_id}, {'$set': update_fields})
-    else:
-        await user_collection.insert_one({
-            'id': user_id,
-            'username': user.username,
-            'first_name': user.first_name,
-            'characters': [character],
-        })
-
-    # ─── Mark redeemed ────────────────────────────────────────────
-    await redeem_codes_col.update_one(
-        {'code': code},
-        {'$push': {'redeemed_by': user_id}},
-    )
-
-    new_uses = len(redeemed_by) + 1
-    if max_uses > 0 and new_uses >= max_uses:
-        await redeem_codes_col.delete_one({'code': code})
-        remaining_text = "⚠️ Lᴀsᴛ ᴜsᴇ — ᴄᴏᴅᴇ ᴇxᴘɪʀᴇᴅ."
-    else:
-        remaining = "Unlimited" if max_uses == 0 else f"{max_uses - new_uses} ʟᴇғᴛ"
-        remaining_text = f"🔓 Rᴇᴍᴀɪɴɪɴɢ: {remaining}"
-
-    # ─── Build caption ────────────────────────────────────────────
+    character = res['character']
     emoji = str(character.get('emoji') or '').strip()
     char_name = escape(str(character.get('name', 'Unknown')))
     if emoji:
         char_name += f" ({escape(emoji)})"
-
     caption = (
         f"🎉 <b>Cᴏᴅᴇ Rᴇᴅᴇᴇᴍᴇᴅ!</b>\n\n"
         f"🎴 Cʜᴀʀᴀᴄᴛᴇʀ: <b>{char_name}</b>\n"
         f"🌸 Aɴɪᴍᴇ: {escape(str(character.get('anime', 'Unknown')))}\n"
         f"⭐ Rᴀʀɪᴛʏ: {escape(str(character.get('rarity', 'Unknown')))}\n"
         f"🆔 ID: <code>{character.get('id')}</code>\n\n"
-        f"Aᴅᴅᴇᴅ ᴛᴏ ʏᴏᴜʀ /harem!\n"
-        f"{remaining_text}"
+        f"Aᴅᴅᴇᴅ ᴛᴏ ʏᴏᴜʀ /harem!" + (f"\n{tail}" if tail else "")
     )
-
-    # ─── Send with image if available ─────────────────────────────
     img_url = character.get('img_url') or character.get('image') or character.get('img')
-
     if img_url:
         try:
-            await message.reply_photo(
-                photo=img_url,
-                caption=caption,
-                parse_mode='HTML',
-            )
+            await message.reply_photo(photo=img_url, caption=caption, parse_mode='HTML')
             return
         except Exception as e:
             LOGGER.warning(f"Failed to send redeem photo: {e}")
-
-    # Fallback — text only
     await message.reply_text(caption, parse_mode='HTML')
+
+
+# ───────────────────────────────────────────────────────────────
+# /create_coincode <amount> [max_uses] [CODE]  — Sudo/Owner only
+# ───────────────────────────────────────────────────────────────
+async def create_coincode(update: Update, context: CallbackContext) -> None:
+    if not _is_sudo(update.effective_user.id):
+        await update.message.reply_text("⚠️ Only Sudo Users can use this command.")
+        return
+    args = context.args or []
+    try:
+        amount = int(args[0])
+        max_uses = int(args[1]) if len(args) > 1 else 0
+        if not 1 <= amount <= 100_000_000 or not 0 <= max_uses <= 1_000_000:
+            raise ValueError
+    except (ValueError, IndexError):
+        await update.message.reply_text(
+            "U sᴀɢᴇ: <code>/create_coincode amount [max_uses] [CODE]</code>\n"
+            "Exᴀᴍᴘʟᴇ: <code>/create_coincode 5000 20</code> — 5000 Edollers, 20 uses (0 = unlimited)",
+            parse_mode='HTML')
+        return
+    code = str(args[2]).strip().upper() if len(args) > 2 else None
+    if code and not (4 <= len(code) <= 20 and code.isalnum()):
+        await update.message.reply_text("❌ Code must be 4-20 letters or digits.")
+        return
+    for _ in range(10):
+        c = code or _generate_code(10)
+        if not await redeem_codes_col.find_one({'code': c}):
+            break
+        if code:
+            await update.message.reply_text("❌ That code already exists.")
+            return
+    else:
+        await update.message.reply_text("❌ Could not generate a code. Try again.")
+        return
+    await redeem_codes_col.insert_one({
+        'code': c, 'kind': 'coins', 'amount': amount, 'created_by': update.effective_user.id,
+        'created_at': int(time.time()), 'max_uses': max_uses, 'expires_at': 0, 'redeemed_by': []})
+    await update.message.reply_text(
+        f"🎁 <b>Cᴏɪɴ Cᴏᴅᴇ Cʀᴇᴀᴛᴇᴅ</b>\n\n💰 {amount:,} Eᴅᴏʟʟᴇʀs\n🔑 <code>{c}</code>\n"
+        f"👥 Usᴇs: {'Unlimited ♾️' if max_uses == 0 else max_uses}\n\nUsᴇ: <code>/redeem {c}</code>",
+        parse_mode='HTML')
 
 
 # ───────────────────────────────────────────────────────────────
@@ -310,6 +301,8 @@ async def codes_list(update: Update, context: CallbackContext) -> None:
         code = doc.get('code', '???')
         char_id = doc.get('character_id', '?')
         char_name = doc.get('character_data', {}).get('name', 'Unknown')
+        if doc.get('kind') == 'coins' or (doc.get('amount') and not doc.get('character_id')):
+            char_name, char_id = f"{int(doc.get('amount', 0)):,} Edollers", 'coins'
         max_uses = int(doc.get('max_uses', 0))
         used = len(doc.get('redeemed_by', []))
         uses_text = f"{used}/∞" if max_uses == 0 else f"{used}/{max_uses}"
@@ -351,5 +344,6 @@ async def delete_code(update: Update, context: CallbackContext) -> None:
 application.add_handler(CommandHandler("charkill", charkill, block=False))
 application.add_handler(CommandHandler(["create_code", "createcode"], create_code, block=False))
 application.add_handler(CommandHandler("redeem", redeem, block=False))
+application.add_handler(CommandHandler(["create_coincode", "coincode"], create_coincode, block=False))
 application.add_handler(CommandHandler(["codes", "codelist"], codes_list, block=False))
 application.add_handler(CommandHandler("delcode", delete_code, block=False))
