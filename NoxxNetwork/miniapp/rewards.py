@@ -16,14 +16,14 @@ today = daily.today
 
 # ═════════════════════════ lucky wheel ═════════════════════════
 def _prizes() -> list[tuple[int, float]]:
-    raw = os.getenv("WHEEL_PRIZES", "50:30,100:25,200:18,300:10,500:7,1000:4,2500:1.5,5000:0.5,0:4")
+    raw = os.getenv("WHEEL_PRIZES", "50:30,60:25,70:18,80:10,90:7,100:4,250:1.5,500:0.5,0:4")
     try:
         out = [(int(a), float(w)) for a, w in (p.split(":") for p in raw.split(",") if p.strip())]
         if len(out) >= 4 and all(w > 0 for _, w in out):
             return out
     except ValueError:
         pass
-    return [(50, 30), (100, 25), (200, 18), (300, 10), (500, 7), (1000, 4), (2500, 1.5), (5000, 0.5), (0, 4)]
+    return [(50, 30), (60, 25), (70, 18), (80, 10), (90, 7), (100, 4), (250, 1.5), (500, 0.5), (0, 4)]
 
 
 PRIZES = _prizes()
@@ -67,10 +67,10 @@ async def api_wheel(request):
 
 
 # ═════════════════════════ referrals ═════════════════════════
-REF_REFERRER = int(os.getenv("REF_REWARD_REFERRER", "1000"))
-REF_INVITED = int(os.getenv("REF_REWARD_INVITED", "500"))
+REF_REFERRER = int(os.getenv("REF_REWARD_REFERRER", "100"))
+REF_INVITED = int(os.getenv("REF_REWARD_INVITED", "50"))
 REF_MAX = int(os.getenv("REF_MAX", "200"))
-MILESTONES = {5: 2000, 10: 5000, 25: 15000, 50: 40000}
+MILESTONES = {5: 500, 10: 1000, 25: 2500, 50: 5000}
 ref_stats = db["webapp_ref_stats"]
 
 
@@ -153,7 +153,7 @@ async def api_referral(request):
 
 # ═════════════════════════ Watch & Earn (rewarded ads) ═════════════════════════
 ADS_BLOCK = os.getenv("ADSGRAM_BLOCK_ID", "").strip()
-ADS_REWARD = int(os.getenv("ADS_REWARD", "200"))
+ADS_REWARD = int(os.getenv("ADS_REWARD", "100"))
 ADS_DAILY = int(os.getenv("ADS_DAILY_LIMIT", "10"))
 ADS_COOLDOWN = int(os.getenv("ADS_COOLDOWN", "45"))
 ADS_MIN_WATCH = int(os.getenv("ADS_MIN_WATCH", "12"))
