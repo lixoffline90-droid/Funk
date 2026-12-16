@@ -10,16 +10,16 @@ DAY = 86400
 
 
 def _rewards() -> list[int]:
-    raw = os.getenv("DAILY_REWARDS", "500,600,700,800,900,1000,1200")
+    raw = os.getenv("DAILY_REWARDS", "500,500,500,500,500,500,500")
     try:
         vals = [max(1, int(x)) for x in raw.split(",") if x.strip()]
     except ValueError:
         vals = []
-    return vals if len(vals) == 7 else [500, 600, 700, 800, 900, 1000, 1200]
+    return vals if len(vals) == 7 else [500, 500, 500, 500, 500, 500, 500]
 
 
 REWARDS = _rewards()
-CYCLE_BONUS = int(os.getenv("DAILY_BONUS", "1500") or 0)     # extra on every 7th day of a streak
+CYCLE_BONUS = int(os.getenv("DAILY_BONUS", "500") or 0)     # extra on every 7th day of a streak
 
 
 def today() -> int:
