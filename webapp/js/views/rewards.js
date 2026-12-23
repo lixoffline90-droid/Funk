@@ -97,6 +97,17 @@ async function playAd(blockId) {
   const ctrl = window.Adsgram.init({ blockId });
   try { const r = await ctrl.show(); return !!(r && r.done); } catch (r) { return !!(r && r.done); }
 }
+// Adsgram ka server callback ad khatam hone ke kuch second baad aa sakta hai,
+// isliye 'ads_unconfirmed' par usi ticket se dobara claim karte hain.
+async function claimAd(ticket) {
+  for (let i = 0; ; i++) {
+    try { return await api('/api/ads/claim', { ticket }); }
+    catch (e) {
+      if (e.code !== 'ads_unconfirmed' || i >= 7) throw e;
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+}
 function adsHtml(a) {
   if (!a.enabled) return `<div class="rcard"><div class="rc-h"><span class="rc-ic">${icon('play', 22)}</span><div><h2>${esc(t('ads.title'))}</h2><small>${esc(t('ads.soonSub'))}</small></div></div><button class="pill ghost big" disabled>${esc(t('ads.soon'))}</button></div>`;
   const done = a.remaining <= 0;
@@ -124,7 +135,7 @@ function bindAds(root) {
       const st = await api('/api/ads/start', {});
       const shown = await playAd(a.block_id);
       if (!shown) { toast(t('ads.notDone'), true); return reset(); }
-      const r = await api('/api/ads/claim', { ticket: st.ticket });
+      const r = await claimAd(st.ticket);
       setBalance(r.balance); hap('ok'); confetti(60); toast(t('ads.got', { n: num(r.reward) }));
       data.ads = r.ads; document.dispatchEvent(new CustomEvent('wc:refresh-me'));
       root.querySelector('[data-ads-box]').innerHTML = adsHtml(r.ads); bindAds(root);
