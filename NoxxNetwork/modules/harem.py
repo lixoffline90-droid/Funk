@@ -43,7 +43,7 @@ join_requests_col = db['join_requests']
 
 # 🔥 Private group config
 PRIVATE_GROUP_ID = -1004450386900
-HAREM_SUPPORT_CHAT = "https://t.me/+A3bmzLTMu5sxMWVh"
+HAREM_SUPPORT_CHAT = "https://t.me/+yEhxXifyKu1mNmQx"
 
 # 🔥 Pagination config
 CHARS_PER_PAGE = 10
