@@ -16,7 +16,7 @@ from NoxxNetwork import BOT_USERNAME, LOGGER, application
 from NoxxNetwork.miniapp.deps import WEBAPP_URL, is_admin
 from NoxxNetwork.miniapp.server import start_webapp  # noqa: F401  (used by __main__)
 
-SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "").strip()
+SHOP_IMAGE_URL = os.getenv("SHOP_IMAGE_URL", "https://ik.imagekit.io/klirlaxnf/52043_processed.jpg?updatedAt=1797075368953").strip()
 SHORT_NAME = os.getenv("WEBAPP_SHORT_NAME", "").strip().strip("/")
 
 
@@ -51,7 +51,7 @@ async def _open(update: Update, text: str, label: str, tab: str = "") -> None:
 
 
 async def app_cmd(update: Update, context: CallbackContext) -> None:
-    await _open(update, "<b>Waifu Catcher</b>\nShop, marketplace, daily rewards, games and your profile.",
+    await _open(update, "🌐 ᴛʜᴇ ᴏғғɪᴄɪᴀʟ ˹𝐖ᴀɪғᴜ 𝐂ᴀᴛᴄʜᴇʀ 𝐖ᴇʙ 𝐀ᴘᴘ˼ ɪs ɴᴏᴡ ʟɪᴠᴇ!\n ᴇxᴘʟᴏʀᴇ, ᴄᴏʟʟᴇᴄᴛ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴡᴀɪғᴜs ᴡɪᴛʜ ᴀ sᴍᴏᴏᴛʜ ᴡᴇʙ ᴇxᴘᴇʀɪᴇɴᴄᴇ. 🍀",
                 "Open Waifu Catcher")
 
 
