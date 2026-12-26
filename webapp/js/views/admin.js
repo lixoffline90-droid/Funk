@@ -117,7 +117,7 @@ async function lookup(q) {
   box.innerHTML = skeleton(1, 160);
   try {
     const u = await api('/api/admin/user?q=' + encodeURIComponent(q));
-    box.innerHTML = `<div class="ucard"><div class="u-h"><span class="avatar sm">${esc((u.name || '?')[0])}</span><div style="min-width:0"><b class="ell" style="display:block">${esc(u.name)}</b><small class="mute">${u.username ? '@' + esc(u.username) + ' · ' : ''}ID ${esc(u.id)}</small></div>${u.banned ? `<span class="chip bad">${esc(t('admin.banned'))}</span>` : ''}</div>
+    box.innerHTML = `<div class="ucard"><div class="u-h"><span class="avatar sm">${esc((u.name || '?')[0])}</span><div style="min-width:0"><b class="ell" style="display:block" data-tg="${esc(u.id)}" role="button" tabindex="0">${esc(u.name)} ›</b><small class="mute">${u.username ? '@' + esc(u.username) + ' · ' : ''}ID ${esc(u.id)}</small></div>${u.banned ? `<span class="chip bad">${esc(t('admin.banned'))}</span>` : ''}</div>
       <div class="kv"><span>${esc(t('common.balance'))}</span><b data-ubal>${num(u.balance)}</b></div><div class="kv"><span>${esc(t('home.waifus'))}</span><b>${num(u.waifus)}</b></div>
       <div class="kv"><span>${esc(t('profile.streak'))}</span><b>${num(u.streak)}</b></div><div class="kv"><span>${esc(t('admin.s.listings_active'))}</span><b>${num(u.listings)}</b></div>
       <div class="field"><label>${esc(t('admin.amount'))}</label><input class="input" id="amt" inputmode="numeric" placeholder="500"></div>
@@ -148,7 +148,7 @@ async function listings(reset = true) {
   const box = body().querySelector('#lst');
   try {
     const r = await api('/api/admin/listings?page=' + lPage);
-    const html = r.items.map(m => `<div class="row">${thumb(m.card)}<span class="who ell">${esc(m.card.name)}<span class="sub">${money(m.price)} · ${esc(m.seller.name)} (${esc(m.seller_id)})</span></span><button class="pill ghost sm" data-lc="${esc(m.listing_id)}">${esc(t('admin.cancel'))}</button></div>`).join('');
+    const html = r.items.map(m => `<div class="row">${thumb(m.card)}<span class="who ell">${esc(m.card.name)}<span class="sub">${money(m.price)} · <span data-tg="${esc(m.seller_id)}" role="button" tabindex="0">${esc(m.seller.name)} (${esc(m.seller_id)}) ›</span></span></span><button class="pill ghost sm" data-lc="${esc(m.listing_id)}">${esc(t('admin.cancel'))}</button></div>`).join('');
     if (reset) box.innerHTML = html || emptyHtml(t('admin.none')); else box.insertAdjacentHTML('beforeend', html);
     box.querySelector('[data-morel]')?.remove();
     if (lPage < r.pages) box.insertAdjacentHTML('beforeend', `<button class="pill ghost more" data-morel>${esc(t('common.more'))}</button>`);
