@@ -4,7 +4,7 @@ from html import escape
 from cachetools import TTLCache
 from pymongo import ASCENDING
 
-from telegram import Update, InlineQueryResultPhoto
+from telegram import Update, InlineQueryResultPhoto, InlineQueryResultsButton
 from telegram.ext import InlineQueryHandler, CallbackContext
 
 from NoxxNetwork import user_collection, collection, application, LOGGER
@@ -98,6 +98,14 @@ async def inlinequery(update: Update, context: CallbackContext) -> None:
 
         # ─── Collection view (collection.<user_id> [search] [rarity]) ───
         if query.startswith('collection.'):
+            # "See Harem" button se force-join bypass na ho
+            from NoxxNetwork.modules.harem import is_joined
+            if not await is_joined(context, update.inline_query.from_user.id):
+                await update.inline_query.answer(
+                    [], cache_time=0, is_personal=True,
+                    button=InlineQueryResultsButton("Join support group to view harem", start_parameter="join"),
+                )
+                return
             is_collection = True
             first_part, *rest = query.split(' ')
             user_id_part = first_part.split('.')[1]
