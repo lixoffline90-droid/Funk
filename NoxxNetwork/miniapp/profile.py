@@ -242,5 +242,5 @@ async def api_leaderboard(request):
         score = await get_balance(uid)
         rank = await coins_col.count_documents({"coins": {"$gt": score}}) + 1
     await fill([p[0] for p in pairs])
-    top = [{"name": names.get(i, "Collector"), "score": s, "me": i == uid, "photo": None} for i, s in pairs]
+    top = [{"id": i, "name": names.get(i, "Collector"), "score": s, "me": i == uid, "photo": None} for i, s in pairs]
     return ok({"kind": kind, "top": top, "me": {"rank": rank, "score": score}})
