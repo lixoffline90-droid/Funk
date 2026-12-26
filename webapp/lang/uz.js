@@ -80,6 +80,7 @@ export default {
   "redeem.err.code_exhausted": "Bu kodning foydalanish soni tugagan.",
   "redeem.err.code_expired": "Bu kodning muddati tugagan.",
   "redeem.err.rate_limited": "Juda koʻp notoʻgʻri kod. Bir necha daqiqadan keyin urinib koʻring.",
+  "admin.commands": "Buyruqlar",
   "admin.codes": "Kodlar",
   "admin.newCode": "Yangi kod",
   "admin.kind.coins": "Edollers",
