@@ -48,6 +48,7 @@ sent_characters = {}
 first_correct_guesses = {}
 message_counts = {}
 character_message_counts = {}
+opened_notices = set()      # (chat_id, message_id) jinka Info khul chuka
 total_msg_counts = {}        # per-chat total message counter (never resets)
 rarity_last_spawn = {}       # {chat_id: {rarity_id: total_at_last_spawn}}
 
@@ -379,12 +380,18 @@ async def fav(update: Update, context: CallbackContext) -> None:
 # -----------------------------------------------------------------------------
 async def character_info_callback(update: Update, context: CallbackContext) -> None:
     query = update.callback_query
-    await query.answer()
     character_id = query.data.split(":", 1)[1]
     character = await collection.find_one({'id': character_id})
     if not character:
         await query.answer("Character not found.", show_alert=True)
         return
+    # Double tap par do baar info na aaye
+    key = (query.message.chat.id, query.message.message_id)
+    if key in opened_notices:
+        await query.answer()
+        return
+    opened_notices.add(key)
+    await query.answer()
     emoji = str(character.get('emoji') or '').strip()
     name = escape(str(character.get('name', 'Unknown')))
     if emoji:
@@ -397,12 +404,20 @@ async def character_info_callback(update: Update, context: CallbackContext) -> N
         f"• ID: {escape(str(character.get('id', character_id)))}\n\n"
         f"Requested By: <a href=\"tg://user?id={query.from_user.id}\">{escape(query.from_user.first_name or 'User')}</a>"
     )
-    await context.bot.send_photo(
-        chat_id=query.message.chat.id,
-        photo=character.get('img_url'),
-        caption=caption,
-        parse_mode='HTML',
-    )
+    try:
+        await context.bot.send_photo(
+            chat_id=query.message.chat.id,
+            photo=character.get('img_url'),
+            caption=caption,
+            parse_mode='HTML',
+        )
+    except Exception:
+        opened_notices.discard(key)   # fail hua to button dobara chale
+        raise
+    try:
+        await query.message.delete()
+    except Exception as exc:          # 48 ghante se purana / permission nahi
+        LOGGER.warning("Could not delete disappeared notice: %s", exc)
 
 
 async def character_info_command(update: Update, context: CallbackContext) -> None:
