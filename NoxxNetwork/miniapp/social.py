@@ -85,7 +85,7 @@ async def api_user_profile(request):
         raise ApiError("User not found.", 404)
     s = await settings_col.find_one({"user_id": uid})
     u = await user_collection.find_one({"id": uid}, {"first_name": 1, "username": 1, "characters": 1})
-    if not s and not u:
+    if not s and not u and not await coins_col.find_one({"user_id": uid}):
         raise ApiError("User not found.", 404)
     nm = (await names([uid]))[uid]
     mem = await guild_members_col.find_one({"user_id": uid})
