@@ -31,6 +31,9 @@ export async function openUser(uid) {
   h.el.innerHTML = `<div class="hero up pub" ${psAttr(u.style)}><span class="avatar big"><span data-av>${esc(initial(u.name))}</span></span>
       <span class="hero-t"><b class="ell">${esc(u.name)}</b><small class="ell">${u.username ? '@' + esc(u.username) : ''}</small>
       <span class="tags">${u.guild ? `<button class="gtag" data-guild="${esc(u.guild.id)}" style="--gc:${/^#[0-9a-f]{6}$/i.test(u.guild.color) ? u.guild.color : '#6d4bd8'}">${icon('shield', 12)} ${esc(u.guild.name)}</button>` : ''}${since ? `<span class="gtag soft">${icon('clock', 12)} ${esc(t('pub.joined', { d: since }))}</span>` : ''}</span></span></div>
+    <div class="kv"><span>Name</span><b class="ell">${esc(u.name)}</b></div>
+    <div class="kv" data-cpid role="button" tabindex="0"><span>Telegram ID</span><b>${esc(u.id)} ${icon('copy', 14)}</b></div>
+    <div class="kv"${u.username ? ' data-tgopen role="button" tabindex="0"' : ''}><span>Username</span><b class="ell">${u.username ? '@' + esc(u.username) : '—'}</b></div>
     ${u.private ? `<p class="mute" style="text-align:center;margin:22px 0">${icon('lock', 16)} ${esc(t('pub.private'))}</p>` : `
     <div class="stats4" style="margin-top:12px"><div><b>#${num(u.rank)}</b><small>${esc(t('nav.ranks'))}</small></div><div><b>${num(u.waifus)}</b><small>${esc(t('home.waifus'))}</small></div><div><b>${icon('flame', 14)} ${num(u.streak)}</b><small>${esc(t('profile.streak'))}</small></div><div><b>${num(u.badges_unlocked)}<em>/${num(u.badges_total || 0)}</em></b><small>${esc(t('pub.badges'))}</small></div></div>
     ${tot ? `<div class="sec"><h2>${esc(t('pub.collection'))}</h2></div><div class="tbar">${tiers.filter(k => u.tiers[k]).map(k => `<i class="tb-${k}" style="flex:${u.tiers[k]}" title="${esc(k)} ${u.tiers[k]}"></i>`).join('')}</div>
@@ -43,6 +46,8 @@ export async function openUser(uid) {
   avatarUrl(u.id, u.name).then(url => { const el = h.el.querySelector('[data-av]'); if (url && el) el.outerHTML = `<img src="${esc(url)}" alt="">`; });
   h.el.onclick = async e => {
     const T = s => e.target.closest(s);
+    if (T('[data-cpid]')) { if (await copyText(String(u.id))) { hap('ok'); toast(t('ref.copied')); } return; }
+    if (T('[data-tgopen]')) return openLink('https://t.me/' + u.username);
     if (T('[data-copy]')) { if (await copyText(link)) { hap('ok'); toast(t('ref.copied')); } return; }
     const g = T('[data-guild]'); if (g) { h.close(); return fire('wc:guild', { id: g.dataset.guild }); }
     const f = T('[data-fr]'); if (!f) return;
