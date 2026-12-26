@@ -4,7 +4,7 @@ import re
 import time
 
 from . import analytics, badges, daily, events, mail, rewards, styles
-from .deps import (friends_col, LOGGER, BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
+from .deps import (banned_groups_col, groups_col, friends_col, LOGGER, BOT_USERNAME, SUPPORT_CHAT, UPDATE_CHAT, banners_col, coins_col, collection,
                    daily_col, is_admin, market_col, market_locks_col, settings_col, user_collection)
 from .games import mines_config
 from .tiers import card
@@ -207,6 +207,11 @@ async def api_home(request):
 async def api_leaderboard(request):
     uid = request["user"]["id"]
     kind = request.query.get("kind", "coins")
+    if kind == "groups":        # bot ke /TopGroups wala data
+        banned = await banned_groups_col.distinct("chat_id")
+        rows = await groups_col.find({"group_id": {"$nin": banned}}).sort("count", -1).limit(20).to_list(20)
+        return ok(top=[{"name": g.get("group_name") or "Group", "score": int(g.get("count", 0)), "me": False}
+                       for g in rows], me=None)
     if kind not in ("coins", "waifus", "streak"):
         raise ApiError("Unknown leaderboard.")
     names: dict[int, str] = {}
