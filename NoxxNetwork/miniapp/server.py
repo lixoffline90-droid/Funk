@@ -29,7 +29,7 @@ _ADS = " https://sad.adsgram.ai https://*.adsgram.ai" if ADS_ON else ""
 CSP = ("default-src 'self'; script-src 'self' https://telegram.org" + _ADS + "; "
        "frame-src" + (_ADS or " 'none'") + "; media-src 'self' https:; "
        "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'" + _ADS + "; base-uri 'none'; "
+       "font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'" + _ADS + "; base-uri 'none'; "
        "form-action 'none'; frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org")
 
 
