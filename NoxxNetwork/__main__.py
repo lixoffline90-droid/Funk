@@ -31,6 +31,7 @@ from NoxxNetwork import (
 from NoxxNetwork.modules import ALL_MODULES
 from NoxxNetwork.modules.moderation import is_user_banned, is_group_banned
 from NoxxNetwork.modules.spawn import get_all_rarity_configs
+from NoxxNetwork.modules.tglog import daily_summary_loop, summary_cmd
 from NoxxNetwork.rarity import (
     RARITIES,
     rarity_symbol,
@@ -449,6 +450,7 @@ async def character_info_command(update: Update, context: CallbackContext) -> No
 def register_handlers() -> None:
     application.add_handler(CommandHandler(["guess", "protecc", "collect", "grab", "hunt"], guess, block=False))
     application.add_handler(CommandHandler("fav", fav, block=False))
+    application.add_handler(CommandHandler("summary", summary_cmd, block=False))
     application.add_handler(CommandHandler(["w", "info"], character_info_command, block=False))
     application.add_handler(CallbackQueryHandler(character_info_callback, pattern=r"^charinfo:", block=False))
     application.add_handler(MessageHandler(filters.ALL, message_counter, block=False), group=1)
@@ -508,6 +510,7 @@ async def runner() -> None:
     await application.start()
     await application.updater.start_polling(drop_pending_updates=True)
     LOGGER.info("Bot started")
+    summary_task = asyncio.create_task(daily_summary_loop(application.bot))  # ref zaroori hai
 
     # ── Block forever ───────────────────────────────────────────
     try:
