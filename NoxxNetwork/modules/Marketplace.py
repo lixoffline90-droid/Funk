@@ -1072,6 +1072,8 @@ async def _exec_buy(query, buyer_id: int, params: dict):
         LOGGER.error(f"[buy] finalize error: {e}")
 
     LOGGER.info(f"[buy] SUCCESS {lid} txn={txn_id}")
+    from NoxxNetwork.modules.tglog import log_sale
+    await log_sale(query.get_bot(), buyer_id, seller_id, listing.get('waifu_name'), waifu_id, price, tax, txn_id, "bot")
 
     body = (
         rich_heading("✅ PURCHASE COMPLETE", 2)
@@ -1367,7 +1369,7 @@ async def market_cb(update: Update, context: CallbackContext):
 # HANDLERS
 # ══════════════════════════════════════════════════════════════
 application.add_handler(CommandHandler(["market", "marketplace"], market, block=False))
-application.add_handler(CommandHandler("sellwaifu", sellwaifu, block=False))
+application.add_handler(CommandHandler(["sellwaifu", "wsell"], sellwaifu, block=False))
 application.add_handler(CommandHandler(["wbuy", "buywaifu"], wbuy, block=False))
 application.add_handler(CommandHandler(["cancelsell", "unsell"], cancelsell, block=False))
 application.add_handler(CommandHandler("mylistings", mylistings, block=False))
