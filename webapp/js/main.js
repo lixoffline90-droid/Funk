@@ -74,6 +74,11 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
   if (g) { go(g.dataset.go); }
 });
+// data-tg="<user id>" wali kisi bhi cheez par tap -> us user ka profile + TG info
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-tg]'); if (!el) return;
+  const u = await import('./views/userprofile.js'); u.openUser(+el.dataset.tg);
+});
 document.addEventListener('wc:go', e => go(e.detail.tab, e.detail));
 document.addEventListener('wc:guild', async e => { const g = await import('./views/guild.js'); g.openGuild(e.detail.id); });
 async function openDeepLink(code) {
