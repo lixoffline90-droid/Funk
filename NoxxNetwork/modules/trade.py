@@ -14,7 +14,7 @@ from NoxxNetwork import (
     OWNER_ID,
 )
 from NoxxNetwork.rarity import rarity_symbol
-from NoxxNetwork.modules.tglog import send_log, who, char
+from NoxxNetwork.modules.tglog import log_event, who, char
 
 pending_trades = {}
 pending_gifts = {}
@@ -83,15 +83,17 @@ async def trade(update: Update, context: CallbackContext) -> None:
     }
 
     markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ Confirm Trade", callback_data=f"trade:confirm:{sender_id}:{receiver_id}:{token}")],
+        [InlineKeyboardButton("✅ Accept Trade", callback_data=f"trade:confirm:{sender_id}:{receiver_id}:{token}")],
         [InlineKeyboardButton("❌ Cancel Trade", callback_data=f"trade:cancel:{sender_id}:{receiver_id}:{token}")],
     ])
 
     await message.reply_text(
         f"🤝 <b>Trade Request</b>\n\n"
-        f"You offer: <b>{escape(str(sender_character.get('name', 'Unknown')))}</b>\n"
-        f"You receive: <b>{escape(str(receiver_character.get('name', 'Unknown')))}</b>\n\n"
-        f"The trade expires in 2 minutes.",
+        f'<a href="tg://user?id={receiver_id}">{escape(message.reply_to_message.from_user.first_name or "User")}</a>, '
+        f"{escape(update.effective_user.first_name or 'User')} wants to trade with you.\n\n"
+        f"You get: <b>{escape(str(sender_character.get('name', 'Unknown')))}</b>\n"
+        f"You give: <b>{escape(str(receiver_character.get('name', 'Unknown')))}</b>\n\n"
+        f"Only you can accept. Expires in 2 minutes.",
         parse_mode='HTML',
         reply_markup=markup,
     )
@@ -108,8 +110,11 @@ async def trade_callback(update: Update, context: CallbackContext) -> None:
     _, action, sender_id_s, receiver_id_s, token = parts
     sender_id, receiver_id = int(sender_id_s), int(receiver_id_s)
 
-    if query.from_user.id != sender_id:
-        await query.answer("Only the sender can confirm this trade.", show_alert=True)
+    if query.from_user.id not in (sender_id, receiver_id):
+        await query.answer("This trade is not for you.", show_alert=True)
+        return
+    if action != 'cancel' and query.from_user.id != receiver_id:
+        await query.answer("Only the other user can accept this trade.", show_alert=True)
         return
 
     key = (sender_id, receiver_id, token)
@@ -137,6 +142,7 @@ async def trade_callback(update: Update, context: CallbackContext) -> None:
             pass
         return
 
+    pending_trades.pop(key, None)    # double tap se do baar trade na ho
     sender = await user_collection.find_one({'id': sender_id})
     receiver = await user_collection.find_one({'id': receiver_id})
 
@@ -175,9 +181,9 @@ async def trade_callback(update: Update, context: CallbackContext) -> None:
     except Exception:
         pass
 
-    a = who(sender_id, query.from_user.first_name, query.from_user.username)
-    b = who(receiver_id, receiver.get('first_name'), receiver.get('username'))
-    await send_log(context.bot, f"🤝 <b>TRADE</b>\n\n{a}\nne diya: {char(sender_character)}\n\n{b}\nne diya: {char(receiver_character)}")
+    a = who(sender_id, sender.get('first_name'), sender.get('username'))
+    b = who(receiver_id, query.from_user.first_name, query.from_user.username)
+    await log_event(context.bot, "TRADE", sender_id, receiver_id, f"🤝 <b>TRADE</b>\n\n{a}\nne diya: {char(sender_character)}\n\n{b}\nne diya: {char(receiver_character)}")
 
 
 # ---------------------------------------------------------------------------
@@ -428,7 +434,7 @@ async def gift_callback(update: Update, context: CallbackContext) -> None:
     kind = "GIFT" if sender_owned else "GIVE"
     a = who(sender_id, query.from_user.first_name, query.from_user.username)
     b = who(receiver_id, gift_data['receiver_first_name'], gift_data['receiver_username'])
-    await send_log(context.bot, f"🎁 <b>{kind}</b>\n\nFrom: {a}\nTo: {b}\n\n{char(character)}")
+    await log_event(context.bot, kind, sender_id, receiver_id, f"🎁 <b>{kind}</b>\n\nFrom: {a}\nTo: {b}\n\n{char(character)}")
 
     receiver_mention = (
         f'<a href="tg://user?id={receiver_id}">'
