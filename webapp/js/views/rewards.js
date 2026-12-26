@@ -154,7 +154,7 @@ function refHtml(r) {
     <div class="sec" style="margin-top:16px"><h2 style="font-size:15px">${esc(t('ref.milestones'))}</h2></div>
     <div class="mile">${r.milestones.map(m => `<div class="${m.reached ? 'on' : ''}"><b>${m.n}</b><small>+${num(m.reward)}</small></div>`).join('')}</div>
     <div class="sec" style="margin-top:14px"><h2 style="font-size:15px">${esc(t('ref.recent'))}</h2></div>
-    ${r.recent.length ? r.recent.map(x => `<div class="row"><span class="av">${esc((x.name || '?')[0].toUpperCase())}</span><span class="who ell">${esc(x.name)}</span><span class="mute" style="font-size:12px">${esc(ago(x.ts))}</span></div>`).join('') : `<p class="mute" style="text-align:center;padding:6px 0">${esc(t('ref.none'))}</p>`}</div>`;
+    ${r.recent.length ? r.recent.map(x => `<div class="row" data-tg="${esc(x.id)}" role="button" tabindex="0"><span class="av">${esc((x.name || '?')[0].toUpperCase())}</span><span class="who ell">${esc(x.name)}</span><span class="mute" style="font-size:12px">${esc(ago(x.ts))}</span></div>`).join('') : `<p class="mute" style="text-align:center;padding:6px 0">${esc(t('ref.none'))}</p>`}</div>`;
 }
 function bindRef(root) {
   const link = data.referral.links.app || data.referral.links.bot;
