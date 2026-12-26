@@ -24,7 +24,7 @@ async function load(root) {
     }
     const r = await api('/api/leaderboard?kind=' + kind);
     const inTop = r.top.some(u => u.me);
-    box.innerHTML = (r.top.length ? r.top.map((u, i) => `<div class="row${u.me ? ' me' : ''}${i < 3 ? ' podium p' + (i + 1) : ''}"><span class="n">${medal(i)}</span>
+    box.innerHTML = (r.top.length ? r.top.map((u, i) => `<div class="row${u.me ? ' me' : ''}${i < 3 ? ' podium p' + (i + 1) : ''}" data-tg="${esc(u.id)}" role="button" tabindex="0"><span class="n">${medal(i)}</span>
       <span class="av">${safeUrl(u.photo) ? `<img src="${esc(safeUrl(u.photo))}" alt="" referrerpolicy="no-referrer" data-fb="${esc(initial(u.name))}">` : esc(initial(u.name))}</span>
       <span class="who ell">${esc(u.name)}${u.me ? ` <em class="you">${esc(t('ranks.you'))}</em>` : ''}</span><span class="v">${esc(score(kind, u.score))}</span></div>`).join('') : emptyHtml(t('ranks.empty')))
       + (!inTop && r.me ? `<div class="gap">⋯</div><div class="row me"><span class="n">${num(r.me.rank)}</span><span class="av">${esc(initial(S.me.name))}</span><span class="who ell">${esc(S.me.name)} <em class="you">${esc(t('ranks.you'))}</em></span><span class="v">${esc(score(kind, r.me.score))}</span></div>` : '');
