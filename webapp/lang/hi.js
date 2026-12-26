@@ -80,6 +80,7 @@ export default {
   "redeem.err.code_exhausted": "इस कोड के सभी उपयोग खत्म हो गए हैं।",
   "redeem.err.code_expired": "यह कोड एक्सपायर हो चुका है।",
   "redeem.err.rate_limited": "बहुत ज़्यादा गलत कोड। कुछ मिनट बाद कोशिश करें।",
+  "admin.commands": "कमांड",
   "admin.codes": "कोड",
   "admin.newCode": "नया कोड",
   "admin.kind.coins": "Edollers",
