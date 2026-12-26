@@ -189,6 +189,15 @@ async def choose_character_by_rarity(all_characters, chat_id):
     return random.choice(pool), chosen
 
 
+async def track_group(chat, caught: bool = False) -> None:
+    """Admin > Security ki "Top spawn groups" list. Fail ho to game na ruke."""
+    try:
+        from NoxxNetwork.miniapp.watch import record_spawn
+        await record_spawn(chat.id, chat.title, caught)
+    except Exception as exc:
+        LOGGER.warning("group spawn stats failed: %s", exc)
+
+
 async def send_image(update: Update, context: CallbackContext) -> None:
     chat = update.effective_chat
     chat_id = chat.id
@@ -229,6 +238,7 @@ async def send_image(update: Update, context: CallbackContext) -> None:
         caption=f"{symbol} Gʀᴇᴀᴛ! ᴀ ɴᴇᴡ ᴡᴀɪғᴜ ʜᴀs ᴊᴜsᴛ ᴀᴘᴘᴇᴀʀᴇᴅ\nᴜsᴇ /Guess ɴᴀᴍᴇ",
         parse_mode='HTML',
     )
+    await track_group(chat)
 
 
 async def send_expiry_notice(update: Update, context: CallbackContext, character: dict) -> None:
@@ -268,6 +278,7 @@ async def guess(update: Update, context: CallbackContext) -> None:
     if sorted(name_parts) == sorted(guess.split()) or any(part == guess for part in name_parts):
 
         first_correct_guesses[chat_id] = user_id
+        await track_group(update.effective_chat, caught=True)
 
         user = await user_collection.find_one({'id': user_id})
         if user:
