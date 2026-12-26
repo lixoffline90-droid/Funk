@@ -80,6 +80,7 @@ export default {
   "redeem.err.code_exhausted": "Kode ini sudah habis dipakai.",
   "redeem.err.code_expired": "Kode ini sudah kedaluwarsa.",
   "redeem.err.rate_limited": "Terlalu banyak kode salah. Coba lagi beberapa menit lagi.",
+  "admin.commands": "Perintah",
   "admin.codes": "Kode",
   "admin.newCode": "Kode baru",
   "admin.kind.coins": "Edollers",
