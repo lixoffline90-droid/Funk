@@ -80,6 +80,7 @@ export default {
   "redeem.err.code_exhausted": "Bu kodun kullanım hakkı kalmadı.",
   "redeem.err.code_expired": "Bu kodun süresi doldu.",
   "redeem.err.rate_limited": "Çok fazla yanlış kod. Birkaç dakika sonra tekrar dene.",
+  "admin.commands": "Komutlar",
   "admin.codes": "Kodlar",
   "admin.newCode": "Yeni kod",
   "admin.kind.coins": "Edollers",
