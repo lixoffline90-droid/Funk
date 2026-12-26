@@ -14,6 +14,7 @@ from NoxxNetwork import (
     OWNER_ID,
 )
 from NoxxNetwork.rarity import rarity_symbol
+from NoxxNetwork.modules.tglog import send_log, who, char
 
 pending_trades = {}
 pending_gifts = {}
@@ -174,6 +175,10 @@ async def trade_callback(update: Update, context: CallbackContext) -> None:
     except Exception:
         pass
 
+    a = who(sender_id, query.from_user.first_name, query.from_user.username)
+    b = who(receiver_id, receiver.get('first_name'), receiver.get('username'))
+    await send_log(context.bot, f"🤝 <b>TRADE</b>\n\n{a}\nne diya: {char(sender_character)}\n\n{b}\nne diya: {char(receiver_character)}")
+
 
 # ---------------------------------------------------------------------------
 # GIFT — sudo/owner can gift anyone (including self), normal user cannot
@@ -190,24 +195,25 @@ async def gift(update: Update, context: CallbackContext) -> None:
     receiver = message.reply_to_message.from_user
     receiver_id = receiver.id
 
-    is_sudo = _is_sudo(sender_id)
+    is_give = message.text.split()[0][1:].split('@')[0].lower() == 'give'
+    if is_give and not _is_sudo(sender_id):
+        await message.reply_text("Only the owner / sudo can use /give. Use /gift instead.")
+        return
 
-    # 🔥 Self-gift check:
-    #   - Normal users: blocked
-    #   - Sudo/Owner: allowed
-    if sender_id == receiver_id and not is_sudo:
+    # Self-gift sirf /give mein
+    if sender_id == receiver_id and not is_give:
         await message.reply_text("You can't gift a character to yourself!")
         return
 
     if len(context.args) != 1:
-        await message.reply_text("Usage: /gift <character_id>")
+        await message.reply_text("Usage: /give <character_id>" if is_give else "Usage: /gift <character_id>")
         return
 
     character_id = str(context.args[0]).strip()
 
     # ─── Find character ────────────────────────────────────────
-    if is_sudo:
-        # Sudo/Owner: any character from DB (even if not owned)
+    if is_give:
+        # /give: any character from DB (even if not owned)
         character = await collection.find_one({'id': character_id})
         if not character:
             character = await collection.find_one({'id': character_id.zfill(2)})
@@ -221,9 +227,9 @@ async def gift(update: Update, context: CallbackContext) -> None:
             )
             return
 
-        source_collection_owned = False  # sudo: spawned from DB, not from their harem
+        source_collection_owned = False  # /give: DB se, harem se kuch nahi kat-ta
     else:
-        # Normal user: only from their own collection
+        # /gift: owner ho ya user, sirf apne harem se
         sender_doc = await user_collection.find_one({'id': sender_id})
         if not sender_doc or not sender_doc.get('characters'):
             await message.reply_text("You don't have any characters.")
@@ -267,7 +273,7 @@ async def gift(update: Update, context: CallbackContext) -> None:
         f"ID: {escape(str(character.get('id', character_id)))}"
     )
     if not source_collection_owned:
-        caption += "\n\n<i>👑 Sudo Gift — non-owner spawn</i>"
+        caption += "\n\n<i>👑 Owner Give</i>"
     if sender_id == receiver_id:
         caption += "\n\n<i>🪞 Self-gift — duplicate will be added to your harem</i>"
 
@@ -372,6 +378,7 @@ async def gift_callback(update: Update, context: CallbackContext) -> None:
                 pass
         return
 
+    pending_gifts.pop(key, None)
     character = gift_data['character']
     sender_owned = gift_data.get('sender_owned', True)
     is_self_gift = gift_data.get('is_self_gift', False)
@@ -418,6 +425,10 @@ async def gift_callback(update: Update, context: CallbackContext) -> None:
     pending_gifts.pop(key, None)
 
     await query.answer("Gift sent successfully!")
+    kind = "GIFT" if sender_owned else "GIVE"
+    a = who(sender_id, query.from_user.first_name, query.from_user.username)
+    b = who(receiver_id, gift_data['receiver_first_name'], gift_data['receiver_username'])
+    await send_log(context.bot, f"🎁 <b>{kind}</b>\n\nFrom: {a}\nTo: {b}\n\n{char(character)}")
 
     receiver_mention = (
         f'<a href="tg://user?id={receiver_id}">'
@@ -444,5 +455,5 @@ async def gift_callback(update: Update, context: CallbackContext) -> None:
 application.add_handler(CommandHandler("trade", trade, block=False))
 application.add_handler(CallbackQueryHandler(trade_callback, pattern=r'^trade:', block=False))
 
-application.add_handler(CommandHandler("gift", gift, block=False))
+application.add_handler(CommandHandler(["gift", "give"], gift, block=False))
 application.add_handler(CallbackQueryHandler(gift_callback, pattern=r'^gift:', block=False))
