@@ -1,13 +1,14 @@
 """Rewards hub: lucky wheel, referrals, Watch & Earn (rewarded ads), profile share card."""
 import asyncio
 import base64
+import httpx
 import os
 import secrets
 import hmac
 from pymongo.errors import DuplicateKeyError
 
 from . import daily, events
-from .deps import (BOT_USERNAME, LOGGER, WEBAPP_URL, ad_stats_col, ad_tickets_col, application, coins_col,
+from .deps import (BOT_USERNAME, TOKEN, LOGGER, WEBAPP_URL, ad_stats_col, ad_tickets_col, application, coins_col,
                    daily_col, pm_users_col, referrals_col, settings_col, user_collection, wheel_col, db)
 from .util import ApiError, RateLimiter, body, credit, flag, get_balance, now, ok, to_int, user_lock
 
@@ -144,7 +145,7 @@ async def referral_state(uid: int) -> dict:
     return {"links": ref_links(uid), "invited": n, "earned": n * REF_REFERRER + sum(MILESTONES[m] for m in got if m in MILESTONES),
             "reward_referrer": REF_REFERRER, "reward_invited": REF_INVITED, "max": REF_MAX,
             "milestones": [{"n": m, "reward": a, "reached": n >= m} for m, a in MILESTONES.items()],
-            "recent": [{"name": r.get("name") or "Collector", "ts": r.get("created_at")} for r in recent]}
+            "recent": [{"id": r.get("invited_id"), "name": r.get("name") or "Collector", "ts": r.get("created_at")} for r in recent]}
 
 
 async def api_referral(request):
@@ -269,8 +270,27 @@ async def api_share_card(request):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🎴 Play Waifu Catcher", url=link)]]) if link else None
     try:
-        await application.bot.send_photo(chat_id=uid, photo=raw, caption="My Waifu Catcher profile ✨\nForward this to your friends!" + (f"\n{link}" if link else ""), reply_markup=kb)
+        msg = await application.bot.send_photo(chat_id=uid, photo=raw, caption="My Waifu Catcher profile ✨\nForward this to your friends!" + (f"\n{link}" if link else ""), reply_markup=kb)
     except Exception as exc:
         LOGGER.warning("[share] send failed for %s: %s", uid, exc)
         raise ApiError("Open the bot chat first (send /start to the bot), then try again.", 409, "share_failed")
-    return ok(ok=True)
+    return ok(ok=True, prepared_id=await _prepare_share(uid, msg, link))
+
+
+async def _prepare_share(uid: int, msg, link) -> str | None:
+    """Telegram ka 'kisi bhi chat mein share' wala message (Bot API 8.0). Fail ho to DM wala hi kaafi."""
+    try:
+        result = {"type": "photo", "id": secrets.token_hex(8), "photo_file_id": msg.photo[-1].file_id,
+                  "caption": "My Waifu Catcher profile ✨" + (f"\n{link}" if link else "")}
+        if link:
+            result["reply_markup"] = {"inline_keyboard": [[{"text": "🎴 Play Waifu Catcher", "url": link}]]}
+        async with httpx.AsyncClient(timeout=10) as http:
+            r = (await http.post(f"https://api.telegram.org/bot{TOKEN}/savePreparedInlineMessage", json={
+                "user_id": uid, "result": result, "allow_user_chats": True, "allow_bot_chats": True,
+                "allow_group_chats": True, "allow_channel_chats": True})).json()
+        if r.get("ok"):
+            return r["result"]["id"]
+        LOGGER.warning("[share] prepare failed: %s", r.get("description"))
+    except Exception as exc:
+        LOGGER.warning("[share] prepare failed: %s", type(exc).__name__)   # URL mein token hota hai
+    return None
