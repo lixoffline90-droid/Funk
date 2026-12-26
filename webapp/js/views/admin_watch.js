@@ -45,7 +45,7 @@ export async function watchView(box) {
     const [s, g] = await Promise.all([api('/api/admin/suspicious'), api('/api/admin/groups?days=' + wdays)]);
     const sev = n => n >= 70 ? 'hi' : n >= 40 ? 'mid' : 'lo';
     box.innerHTML = `<div class="rcard"><h2 class="ch-t">${icon('alert', 16)} ${esc(t('watch.title'))}</h2><p class="mute" style="margin:0 0 10px">${esc(t('watch.sub', { n: num(s.earn_limit) }))}</p>
-      ${s.items.length ? s.items.map(u => `<div class="susp ${sev(u.score)}"><div class="sh"><b class="ell">${esc(u.name)}</b><span class="sc">${u.score}</span></div>
+      ${s.items.length ? s.items.map(u => `<div class="susp ${sev(u.score)}"><div class="sh"><b class="ell" data-tg="${esc(u.id)}" role="button" tabindex="0">${esc(u.name)} ›</b><span class="sc">${u.score}</span></div>
         <small class="mute">${u.username ? '@' + esc(u.username) + ' · ' : ''}ID ${u.id} · ${icon('coin', 12)} ${num(u.balance)}</small>
         <ul>${u.reasons.map(r => `<li><b>${esc(t('watch.k.' + r.kind) === 'watch.k.' + r.kind ? r.text : t('watch.k.' + r.kind))}</b> ${r.kind === 'earn' ? '+' : '×'}${num(r.n)}${r.detail ? ` <em class="mute" style="font-style:normal">${esc(r.detail)}</em>` : ''}</li>`).join('')}</ul>
         <div class="grid2"><button class="pill ghost sm" data-wban="${u.id}" data-name="${esc(u.name)}">${icon('lock', 14)} ${esc(t('admin.ban'))}</button><button class="pill ghost sm" data-wok="${u.id}">${icon('check', 14)} ${esc(t('watch.ok'))}</button></div></div>`).join('') : `<div class="empty"><b>${esc(t('watch.clean'))}</b></div>`}</div>
