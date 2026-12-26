@@ -17,7 +17,7 @@ const GROUPS = [
     ['/wrarity', 'Apni rarity ginti', '/wrarities /rarities_me'],
     ['/wduplicate', 'Duplicate waifus', '/dupes /wdupes'],
     ['/rarities', 'Spawn rarity chances'],
-    ['/profile', 'Apni profile', '/me /myprofile'],
+    ['/profile [@username | id | mention]', 'Apni ya kisi ki profile (reply bhi)', '/me /myprofile'],
   ]],
   ['User: coins, market, trade', [
     ['/wpocket', 'Balance dekho', '/pocket /balance'],
@@ -29,7 +29,7 @@ const GROUPS = [
     ['/cancelsell <listing_id>', 'Listing hatao', '/unsell'],
     ['/mylistings', 'Apni listings'],
     ['/trade <your_id> <their_id>', 'Waifu exchange'],
-    ['/gift <id>', 'Reply karke waifu gift karo (sudo/owner kisi bhi ID ko)'],
+    ['/gift <id>', 'Reply karke apne harem se waifu gift karo (sabke liye)'],
     ['/redeem <CODE>', 'Code redeem karo'],
   ]],
   ['User: games, ranking, app', [
@@ -53,6 +53,7 @@ const GROUPS = [
     ['/update', 'Character edit'],
   ]],
   ['Sudo aur owner: characters', [
+    ['/give <id>', 'Reply karke koi bhi waifu do, apne paas ho ya nahi'],
     ['/delete', 'Character delete'],
     ['/charkill', 'Character ko hatao (charkill)'],
     ['/resync', 'Character channel dobara sync'],
