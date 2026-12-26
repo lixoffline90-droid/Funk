@@ -240,6 +240,8 @@ async def api_market_buy(request):
         except Exception as exc:
             LOGGER.error("[market] finalize error %s: %s", lid, exc)
 
+    from NoxxNetwork.modules.tglog import log_sale
+    await log_sale(application.bot, buyer, seller_id, listing.get("waifu_name"), wid, price, tax, txn, "web app")
     try:
         await application.bot.send_message(
             seller_id, f"🎉 Sold! {listing.get('waifu_name')} for {price:,} (you received {net:,} Edollers).")
