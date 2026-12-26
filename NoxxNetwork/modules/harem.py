@@ -1,6 +1,7 @@
 from html import escape
 from itertools import groupby
 import math
+import os
 import random
 import re as _re
 import time
@@ -43,6 +44,8 @@ join_requests_col = db['join_requests']
 
 # 🔥 Private group config
 PRIVATE_GROUP_ID = -1004450386900
+# Default: sirf asli member. "1" set karo to pending join request bhi chalegi.
+ALLOW_JOIN_REQUEST = os.getenv("HAREM_ALLOW_JOIN_REQUEST", "0") == "1"
 HAREM_SUPPORT_CHAT = "https://t.me/+yEhxXifyKu1mNmQx"
 
 # 🔥 Pagination config
@@ -146,7 +149,7 @@ def _chat_ref(value):
 
 
 async def _check_private_group(context, user_id) -> bool:
-    """Check if user is member OR has sent a join request."""
+    """Member check. Join request sirf ALLOW_JOIN_REQUEST on hone par maani jaati hai."""
     # 1️⃣ Member check
     try:
         member = await context.bot.get_chat_member(
@@ -158,12 +161,16 @@ async def _check_private_group(context, user_id) -> bool:
             return True
         if status == "restricted" and getattr(member, "is_member", False):
             return True
+        if status in {"kicked", "banned"}:
+            return False
     except TelegramError as exc:
         LOGGER.warning(
             "Private group membership check failed: user=%s error=%s", user_id, exc
         )
 
     # 2️⃣ Join request check
+    if not ALLOW_JOIN_REQUEST:
+        return False
     try:
         req = await join_requests_col.find_one({
             'user_id': user_id,
@@ -227,14 +234,14 @@ async def _show_force_join(update, context, verification_error=False):
         pass
 
 
+async def is_joined(context, user_id) -> bool:
+    return (await _check_public_chat(context, user_id, UPDATE_CHAT)
+            and await _check_private_group(context, user_id))
+
+
 async def ensure_joined(update, context):
-    """Returns True if user is member OR has sent join request."""
-    user_id = update.effective_user.id
-
-    u_ok = await _check_public_chat(context, user_id, UPDATE_CHAT)
-    g_ok = await _check_private_group(context, user_id)
-
-    if u_ok and g_ok:
+    """True ho to aage badho, warna join wala message dikhao."""
+    if await is_joined(context, update.effective_user.id):
         return True
 
     await _show_force_join(update, context, verification_error=False)
@@ -281,8 +288,8 @@ async def handle_join_request(update: Update, context: CallbackContext) -> None:
                 text=(
                     "✅ <b>Vᴇʀɪғɪᴇᴅ!</b>\n\n"
                     "Yᴏᴜʀ ᴊᴏɪɴ ʀᴇǫᴜᴇsᴛ ʜᴀs ʙᴇᴇɴ ʀᴇᴄᴏʀᴅᴇᴅ.\n"
-                    "Yᴏᴜ ᴄᴀɴ ɴᴏᴡ ᴜsᴇ <code>/harem</code> ɪɴ ᴛʜᴇ ʙᴏᴛ.\n\n"
-                    "<i>Yᴏᴜʀ ᴊᴏɪɴ ʀᴇǫᴜᴇsᴛ ᴡɪʟʟ ʙᴇ ᴀᴘᴘʀᴏᴠᴇᴅ ʙʏ ᴀɴ ᴀᴅᴍɪɴ sᴏᴏɴ.</i>"
+                    + ("Yᴏᴜ ᴄᴀɴ ɴᴏᴡ ᴜsᴇ <code>/harem</code> ɪɴ ᴛʜᴇ ʙᴏᴛ." if ALLOW_JOIN_REQUEST else
+                       "<code>/harem</code> ᴡɪʟʟ ᴡᴏʀᴋ ᴀғᴛᴇʀ ᴀɴ ᴀᴅᴍɪɴ ᴀᴘᴘʀᴏᴠᴇs ʏᴏᴜʀ ʀᴇǫᴜᴇsᴛ.")
                 ),
                 parse_mode='HTML',
             )
@@ -563,7 +570,7 @@ async def harem_callback(update: Update, context: CallbackContext):
         await query.answer("Iᴛ's Nᴏᴛ Yᴏᴜʀ Hᴀʀᴇᴍ.", show_alert=True)
         return
 
-    await harem(update, context, page, checked=True)
+    await harem(update, context, page)
 
 
 # ──────────────────────────────────────────────────────────────
