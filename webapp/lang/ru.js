@@ -80,6 +80,7 @@ export default {
   "redeem.err.code_exhausted": "У этого кода не осталось активаций.",
   "redeem.err.code_expired": "Срок действия кода истёк.",
   "redeem.err.rate_limited": "Слишком много неверных кодов. Попробуйте через несколько минут.",
+  "admin.commands": "Команды",
   "admin.codes": "Коды",
   "admin.newCode": "Новый код",
   "admin.kind.coins": "Edollers",
