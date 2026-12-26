@@ -105,7 +105,13 @@ export async function openShareCard() {
     <button class="pill ghost big" data-save style="margin-top:8px">${icon('download', 18)} ${esc(t('share.save'))}</button>`;
   box.querySelector('[data-send]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
-    try { await api('/api/share/card', { image: url }); hap('ok'); toast(t('share.sent')); h.close(); } catch (er) { b.disabled = false; fail(er); }
+    try {
+      const r = await api('/api/share/card', { image: url });
+      hap('ok'); h.close();
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (r.prepared_id && tg && tg.shareMessage && tg.isVersionAtLeast('8.0')) tg.shareMessage(r.prepared_id, sent => { if (!sent) toast(t('share.sent')); });
+      else toast(t('share.sent'));
+    } catch (er) { b.disabled = false; fail(er); }
   };
   box.querySelector('[data-save]').onclick = async () => {
     const file = new File([blob], 'waifu-catcher-profile.jpg', { type: 'image/jpeg' });
