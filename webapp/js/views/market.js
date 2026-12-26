@@ -17,7 +17,7 @@ function itemSheet(m, root) {
   const h = openSheet(`<div class="detail">${cardHtml(m.card, { cls: 'big' })}
     <div class="detail-i"><h3>${esc(m.card.name)}</h3><p class="mute">${esc(m.card.anime)} · ${esc(m.card.rarity)}</p>
     <div class="kv"><span>${esc(t('market.price'))}</span><b>${icon('coin', 14)} ${num(m.price)}</b></div>
-    <div class="kv"><span>${esc(t('market.seller'))}</span><b>${esc(m.seller.name)}</b></div>
+    <div class="kv"><span>${esc(t('market.seller'))}</span><b data-tg="${esc(m.seller.id)}" role="button" tabindex="0">${esc(m.seller.name)} ›</b></div>
     <div class="kv"><span>${esc(t('market.listed'))}</span><b>${esc(ago(m.created_at))}</b></div>
     ${mineL ? '' : `<div style="margin-top:12px">${wishBtnHtml(m.card)}</div>`}
     ${mineL ? `<button class="pill danger big" data-cancel style="margin-top:14px">${esc(t('market.cancel'))}</button>`
