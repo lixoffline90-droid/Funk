@@ -1,4 +1,6 @@
+import re
 from html import escape
+from types import SimpleNamespace
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import CommandHandler, CallbackContext
@@ -9,6 +11,7 @@ from NoxxNetwork import (
     collection,
     db,
     PHOTO_URL,
+    group_user_totals_collection,
 )
 
 banned_users_col = db['banned_users']
@@ -42,40 +45,50 @@ async def _get_coins(user_id: int) -> int:
     return int(doc.get('coins', 0)) if doc else 0
 
 
+async def _find_known(query: dict):
+    """Bot API username se user nahi dhundta, isliye apne database mein dekhte hain."""
+    q = dict(query)
+    by_uid = {('user_id' if k == 'id' else k): v for k, v in q.items()}
+    for col, flt, key in ((user_collection, q, 'id'), (group_user_totals_collection, by_uid, 'user_id'),
+                          (db['webapp_users'], by_uid, 'user_id')):
+        d = await col.find_one(flt)
+        if d:
+            return SimpleNamespace(id=d[key], first_name=d.get('first_name') or d.get('name') or 'User',
+                                   username=d.get('username'))
+    return None
+
+
 # ---------------------------------------------------------------------------
-# /profile [user_id]  —  shows your profile or someone else's
+# /profile [user_id | @username | mention]  —  shows your profile or someone else's
 # ---------------------------------------------------------------------------
 async def profile(update: Update, context: CallbackContext) -> None:
     message = update.effective_message
 
     # ─── Determine target user ─────────────────────────────────────
+    # Order: mention / @username / ID, phir reply, phir khud
     target = None
+    mention = next((e for e in (message.entities or []) if e.type == "text_mention" and e.user), None)
 
-    if message.reply_to_message and message.reply_to_message.from_user:
-        # Reply → show that user's profile
-        target = message.reply_to_message.from_user
+    if mention:                                   # bina username wale ka mention
+        target = mention.user
     elif context.args:
-        # /profile 123456789
-        try:
-            target_id = int(context.args[0])
+        arg = context.args[0].strip()
+        if arg.lstrip("-").isdigit():
             try:
-                member = await context.bot.get_chat_member(
-                    update.effective_chat.id, target_id
-                )
-                target = member.user
+                target = (await context.bot.get_chat_member(update.effective_chat.id, int(arg))).user
             except Exception:
-                # Minimal fallback
-                class _U:
-                    pass
-                target = _U()
-                target.id = target_id
-                target.first_name = f"User {target_id}"
-                target.username = None
-        except ValueError:
-            await message.reply_text("❌ Iɴᴠᴀʟɪᴅ ᴜsᴇʀ ID.")
-            return
+                target = await _find_known({'id': int(arg)}) or SimpleNamespace(
+                    id=int(arg), first_name=f"User {arg}", username=None)
+        else:
+            name = arg.lstrip("@")
+            target = await _find_known(
+                {'username': {'$regex': f"^{re.escape(name)}$", '$options': 'i'}}) if name else None
+            if not target:
+                await message.reply_text("❌ Yeh username bot ko nahi pata. Uske message par reply karo ya ID do.")
+                return
+    elif message.reply_to_message and message.reply_to_message.from_user:
+        target = message.reply_to_message.from_user
     else:
-        # Own profile
         target = update.effective_user
 
     if not target:
