@@ -4,7 +4,7 @@ import { t, num } from '../i18n.js';
 import { esc, icon, skeleton, errorHtml, emptyHtml, safeUrl, initial, money } from '../ui.js';
 
 let kind = 'coins';
-const KINDS = ['coins', 'waifus', 'streak', 'guilds'];
+const KINDS = ['coins', 'waifus', 'streak', 'guilds', 'groups'];
 const score = (k, v) => k === 'coins' ? money(v) : k === 'streak' ? t('ranks.days', { n: num(v) }) : num(v);
 const medal = i => ['🥇', '🥈', '🥉'][i] || String(i + 1);
 
@@ -24,7 +24,7 @@ async function load(root) {
     }
     const r = await api('/api/leaderboard?kind=' + kind);
     const inTop = r.top.some(u => u.me);
-    box.innerHTML = (r.top.length ? r.top.map((u, i) => `<div class="row${u.me ? ' me' : ''}${i < 3 ? ' podium p' + (i + 1) : ''}" data-tg="${esc(u.id)}" role="button" tabindex="0"><span class="n">${medal(i)}</span>
+    box.innerHTML = (r.top.length ? r.top.map((u, i) => `<div class="row${u.me ? ' me' : ''}${i < 3 ? ' podium p' + (i + 1) : ''}"${u.id ? ` data-tg="${esc(u.id)}" role="button" tabindex="0"` : ''}><span class="n">${medal(i)}</span>
       <span class="av">${safeUrl(u.photo) ? `<img src="${esc(safeUrl(u.photo))}" alt="" referrerpolicy="no-referrer" data-fb="${esc(initial(u.name))}">` : esc(initial(u.name))}</span>
       <span class="who ell">${esc(u.name)}${u.me ? ` <em class="you">${esc(t('ranks.you'))}</em>` : ''}</span><span class="v">${esc(score(kind, u.score))}</span></div>`).join('') : emptyHtml(t('ranks.empty')))
       + (!inTop && r.me ? `<div class="gap">⋯</div><div class="row me"><span class="n">${num(r.me.rank)}</span><span class="av">${esc(initial(S.me.name))}</span><span class="who ell">${esc(S.me.name)} <em class="you">${esc(t('ranks.you'))}</em></span><span class="v">${esc(score(kind, r.me.score))}</span></div>` : '');
@@ -32,7 +32,7 @@ async function load(root) {
 }
 export function mount(root) {
   root.innerHTML = `<div class="head-row"><h1>${esc(t('nav.ranks'))}</h1><button class="icon-btn" data-go="home" aria-label="${esc(t('nav.home'))}">${icon('back')}</button></div>
-    <div class="seg">${KINDS.map(k => `<button data-k="${k}" aria-pressed="${kind === k}">${esc(t('ranks.' + k))}</button>`).join('')}</div><div id="rk"></div>`;
+    <div class="seg">${KINDS.map(k => `<button data-k="${k}" aria-pressed="${kind === k}">${esc(k === 'groups' ? 'Groups' : t('ranks.' + k))}</button>`).join('')}</div><div id="rk"></div>`;
   root.onclick = e => {
     if (e.target.closest('[data-act=retry]')) return load(root);
     const gb = e.target.closest('[data-g]'); if (gb) return document.dispatchEvent(new CustomEvent('wc:guild', { detail: { id: gb.dataset.g } }));
