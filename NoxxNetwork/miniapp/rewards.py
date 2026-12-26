@@ -204,7 +204,8 @@ async def api_ads_claim(request):
             raise ApiError("You reached today's ad limit. Come back tomorrow!", 409, "ads_limit")
         if st["cooldown_left"] > 0:
             raise ApiError("Please wait a moment before the next ad.", 429, "ads_cooldown", retry_after=st["cooldown_left"])
-        flt = {"user_id": uid, "day": today(), "count": {"$lt": ADS_DAILY}}
+        # $not/$gte: callback wala naya doc "count" ke bina banta hai, "$lt" use match nahi karta tha
+        flt = {"user_id": uid, "day": today(), "count": {"$not": {"$gte": ADS_DAILY}}}
         if ADS_REQUIRE_CB:
             flt["cb_pending"] = {"$gt": 0}
         upd = {"$inc": {"count": 1, **({"cb_pending": -1} if ADS_REQUIRE_CB else {})}, "$set": {"last_at": t}}
