@@ -272,7 +272,7 @@ async def wremove(update: Update, context: CallbackContext) -> None:
 # Handler registration
 # ---------------------------------------------------------------------------
 application.add_handler(CommandHandler(["wpocket", "pocket", "balance"], wpocket, block=False))
-application.add_handler(CommandHandler(["wsend", "sendcoins", "pay"], wsend, block=False))
+application.add_handler(CommandHandler(["wpay", "sendcoins", "pay"], wsend, block=False))
 application.add_handler(CommandHandler(["wtop", "cointop"], wtop, block=False))
 application.add_handler(CommandHandler(["wadd", "addcoins"], wadd, block=False))
 application.add_handler(CommandHandler(["wremove", "removecoins"], wremove, block=False))
